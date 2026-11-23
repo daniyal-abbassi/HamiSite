@@ -7,18 +7,11 @@ import { ApiError, ok, withErrorHandling } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { revalidateHomepage } from "@/lib/revalidate-homepage";
 import { z } from "zod";
+import { extensionFor } from "@/lib/media/sniff";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const MEDIA_DIR = path.resolve(process.env.CATALOG_MEDIA_DIR || path.join(process.cwd(), "data/uploads/catalog-images"));
 type Entity = "product" | "category" | "brand" | "bundle";
-
-function extensionFor(type: string, bytes: Buffer): string | null {
-  if (type === "image/jpeg" && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return ".jpg";
-  if (type === "image/png" && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return ".png";
-  if (type === "image/webp" && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") return ".webp";
-  if (type === "image/avif" && bytes.toString("ascii", 4, 12).includes("ftyp") && bytes.toString("ascii", 8, 16).includes("avif")) return ".avif";
-  return null;
-}
 
 export const POST = withAuth(async (request) => withErrorHandling(async () => {
   const form = await request.formData();

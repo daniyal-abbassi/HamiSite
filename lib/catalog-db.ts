@@ -12,7 +12,35 @@ const productRelations = {
   variants: { orderBy: [{ isDefault: "desc" as const }, { id: "asc" as const }], include: { image: true } },
 } satisfies Prisma.ProductInclude;
 
-type ProductRecord = Prisma.ProductGetPayload<{ include: typeof productRelations }>;
+type BadgeRow = { badgeId: number; badge: { id: number; text: string; textColor: string; bgColor: string; font: string | null; startsAt: Date | null; endsAt: Date | null } };
+type ProductRecord = Prisma.ProductGetPayload<{ include: typeof productRelations }> & { badges?: BadgeRow[] };
+
+/**
+ * Owner badges (spec 049) are loaded in a separate query that fails soft: if the badge tables
+ * are missing (code deployed before `db:push`) or the query errors, products render exactly as
+ * before instead of the whole catalogue failing.
+ */
+async function attachBadges<T extends { id: number }>(records: T[]): Promise<(T & { badges?: BadgeRow[] })[]> {
+  if (records.length === 0) return records;
+  try {
+    const rows = await prisma.productBadge.findMany({
+      where: { productId: { in: records.map((r) => r.id) } },
+      orderBy: { order: "asc" },
+      include: { badge: true },
+    });
+    const byProduct = new Map<number, BadgeRow[]>();
+    for (const row of rows) byProduct.set(row.productId, [...(byProduct.get(row.productId) ?? []), row]);
+    return records.map((r) => ({ ...r, badges: byProduct.get(r.id) ?? [] }));
+  } catch (error) {
+    console.warn("catalog: product badges unavailable", error);
+    return records;
+  }
+}
+
+/** findMany with the standard relations plus badges. */
+async function findProducts(args: Omit<Prisma.ProductFindManyArgs, "include">): Promise<ProductRecord[]> {
+  return attachBadges(await prisma.product.findMany({ ...args, include: productRelations }));
+}
 
 function asNumber(value: Prisma.Decimal | null | undefined): number | null {
   return value == null ? null : value.toNumber();
@@ -20,6 +48,14 @@ function asNumber(value: Prisma.Decimal | null | undefined): number | null {
 
 function stockLabel(value: StockType): string {
   return value.toLowerCase();
+}
+
+/** Owner badges that are live now (spec 049 FR-039). Additive: they sit beside stock and price, never replace them. */
+function activeBadges(product: ProductRecord, now = Date.now()) {
+  return (product.badges ?? [])
+    .map(({ badge }) => badge)
+    .filter((b) => (!b.startsAt || b.startsAt.getTime() <= now) && (!b.endsAt || b.endsAt.getTime() > now))
+    .map((b) => ({ id: b.id, text: b.text, textColor: b.textColor, bgColor: b.bgColor, font: b.font }));
 }
 
 function serializeProduct(product: ProductRecord, includeVariants: boolean, includeAdminFields = false) {
@@ -91,6 +127,8 @@ function serializeProduct(product: ProductRecord, includeVariants: boolean, incl
     mainCategory: product.mainCategory ? { id: product.mainCategory.id, name: product.mainCategory.name, slug: product.mainCategory.slug } : null,
     otherCategories: product.otherCategories.map((category) => ({ id: category.id, name: category.name, slug: category.slug })),
     tags: product.tags.map((tag) => tag.value),
+    badges: activeBadges(product),
+    ...(includeAdminFields ? { badgeIds: (product.badges ?? []).map((b) => b.badgeId) } : {}),
     images,
     specs,
     basePrice: price,
@@ -172,7 +210,7 @@ export async function queryProducts(input: CatalogQuery, { includeAdminFields = 
   if (!input.q && !needsPrice) {
     const [total, records] = await Promise.all([
       prisma.product.count({ where }),
-      prisma.product.findMany({ where, include: productRelations, orderBy, skip: start, take: input.pageSize }),
+      findProducts({ where, orderBy, skip: start, take: input.pageSize }),
     ]);
     return { data: records.map((record) => serializeProduct(record, input.includeVariants ?? true, includeAdminFields)), total };
   }
@@ -217,7 +255,7 @@ export async function queryProducts(input: CatalogQuery, { includeAdminFields = 
   const total = filtered.length;
   const ids = filtered.slice(start, start + input.pageSize).map((product) => product.id);
   if (ids.length === 0) return { data: [], total };
-  const records = await prisma.product.findMany({ where: { id: { in: ids } }, include: productRelations });
+  const records = await findProducts({ where: { id: { in: ids } } });
   const byId = new Map(records.map((record) => [record.id, record]));
   return { data: ids.flatMap((id) => {
     const record = byId.get(id);
@@ -234,7 +272,9 @@ export async function catalogGeneratedAt(): Promise<string | null> {
 export async function findProductBySlug(slug: string, { includeAdminFields = false }: { includeAdminFields?: boolean } = {}) {
   const decoded = decodeURIComponent(slug);
   const product = await prisma.product.findUnique({ where: { slug: decoded }, include: productRelations });
-  return product ? serializeProduct(product, true, includeAdminFields) : null;
+  if (!product) return null;
+  const [withBadges] = await attachBadges([product]);
+  return serializeProduct(withBadges, true, includeAdminFields);
 }
 
 /** A reduction under 3% reads as noise, not an offer; the shelf must not sell on it. */
@@ -258,9 +298,8 @@ export function hasStudioPhoto(product: { images: Array<{ url: string; isDefault
 }
 
 export async function queryDiscountedRailProducts(limit = 5): Promise<DiscountedRailProduct[]> {
-  const records = await prisma.product.findMany({
+  const records = await findProducts({
     where: { available: true },
-    include: productRelations,
     orderBy: [{ specialOffer: "desc" }, { updatedAt: "desc" }, { id: "asc" }],
   });
 
@@ -301,9 +340,8 @@ export async function queryDiscountedRailProducts(limit = 5): Promise<Discounted
  * @deprecated Prefer queryDiscountedRailProducts(limit) which encapsulates variant discount ranking.
  */
 export async function availableProductsForDiscountRail(): Promise<CatalogProduct[]> {
-  const records = await prisma.product.findMany({
+  const records = await findProducts({
     where: { available: true },
-    include: productRelations,
     orderBy: [{ specialOffer: "desc" }, { updatedAt: "desc" }, { id: "asc" }],
   });
   return records.map((record) => serializeProduct(record, true));
@@ -315,7 +353,7 @@ export async function findProductSlugById(id: number) {
 
 /** Every product with its kind, which the serialized shape does not carry. */
 export async function productsWithKind() {
-  const records = await prisma.product.findMany({ include: productRelations });
+  const records = await findProducts({});
   return records.map((record) => ({ kind: record.kind, product: serializeProduct(record, true) }));
 }
 
@@ -328,12 +366,11 @@ export async function relatedProducts(productId: number, limit = 8): Promise<Arr
   const source = await prisma.product.findUnique({ where: { id: productId }, select: { brandId: true, mainCategoryId: true, otherCategories: { select: { id: true } } } });
   if (!source) return [];
   const categoryIds = [source.mainCategoryId, ...source.otherCategories.map((category) => category.id)].filter((id): id is number => id != null);
-  const records = await prisma.product.findMany({
+  const records = await findProducts({
     where: { id: { not: productId }, OR: [
       ...(source.brandId == null ? [] : [{ brandId: source.brandId }]),
       ...(categoryIds.length ? [{ mainCategoryId: { in: categoryIds } }, { otherCategories: { some: { id: { in: categoryIds } } } }] : []),
-    ] }, include: productRelations,
-  });
+    ] } });
   const rank = (a: ProductRecord, b: ProductRecord) => Number(b.available) - Number(a.available) || Number(b.specialOffer) - Number(a.specialOffer) || b.updatedAt.getTime() - a.updatedAt.getTime();
   const sameBrand = records.filter((record) => source.brandId != null && record.brandId === source.brandId).sort(rank);
   const sameBrandIds = new Set(sameBrand.map((record) => record.id));

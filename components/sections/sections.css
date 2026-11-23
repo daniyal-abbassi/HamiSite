@@ -1,0 +1,200 @@
+/* Spec 049 — managed homepage sections. Logical properties only (RTL-first).
+   Owner styling arrives as --s-* custom properties set on the item's own root, never on
+   :root, so it cannot leak into the header, other sections or other pages (FR-056). */
+
+.sf {
+  /* Size steps map onto the site's existing type scale — no new font sizes (FR-065). */
+  --s-step-sm: var(--type-label);
+  --s-step-body: var(--type-body);
+  --s-step-lg: var(--type-section);
+  --s-step-headline: var(--type-page);
+  --s-step-display: var(--type-display);
+  position: relative;
+  z-index: 2;
+  background: var(--s-bg, transparent);
+  color: var(--s-text, inherit);
+  font-family: var(--s-body-font, inherit);
+}
+
+/* Spacing steps on the 4px grid. */
+.sf--pt-sm { padding-block-start: 1rem; }
+.sf--pt-md { padding-block-start: 2rem; }
+.sf--pt-lg { padding-block-start: 3rem; }
+.sf--pt-xl { padding-block-start: 4rem; }
+.sf--pb-sm { padding-block-end: 1rem; }
+.sf--pb-md { padding-block-end: 2rem; }
+.sf--pb-lg { padding-block-end: 3rem; }
+.sf--pb-xl { padding-block-end: 4rem; }
+
+/* Height presets: media inside fills the frame without distortion (FR-036). */
+.sf--h-compact { --sf-min-h: clamp(12rem, 28vw, 18rem); }
+.sf--h-standard { --sf-min-h: clamp(18rem, 42vw, 28rem); }
+.sf--h-tall { --sf-min-h: clamp(26rem, 60vw, 40rem); }
+
+/* Device visibility: display:none leaves no gap (US5-2). */
+@media (min-width: 1024px) {
+  .sf--mobile { display: none; }
+}
+@media (max-width: 1023.98px) {
+  .sf--desktop { display: none; }
+}
+
+/* Two-tone focus ring that stays visible on any owner background (FR-059). */
+.sf :focus-visible,
+.sf-focus:focus-visible {
+  outline: 2px solid var(--s-text, var(--foreground));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--s-bg, var(--background));
+}
+
+/* ---- Banners ----------------------------------------------------------- */
+
+.bn-group { display: grid; gap: 1rem; }
+.bn-group--stacked { grid-template-columns: 1fr; }
+.bn-group--grid {
+  grid-auto-flow: column;
+  grid-auto-columns: 85%;
+  overflow-x: auto;
+  scroll-snap-type: inline mandatory;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+.bn-group--grid > * { scroll-snap-align: start; }
+@media (min-width: 1024px) {
+  .bn-group--grid { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; grid-template-columns: repeat(var(--bn-cols, 2), minmax(0, 1fr)); }
+}
+
+.bn {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--lux-radius, var(--radius));
+  min-block-size: var(--sf-min-h, auto);
+  color: var(--s-text, #fff);
+  isolation: isolate;
+  text-decoration: none;
+}
+.bn__media {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.bn--fill .bn__media { position: absolute; inset: 0; }
+.bn__overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--bn-overlay, transparent);
+  pointer-events: none;
+}
+.bn__text {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  max-inline-size: 40rem;
+}
+@media (min-width: 1024px) { .bn__text { padding: 2.5rem; } }
+.bn__text--start { inset-inline-end: auto; align-items: flex-start; text-align: start; }
+.bn__text--center { margin-inline: auto; align-items: center; text-align: center; justify-content: center; }
+.bn__text--end { inset-inline-start: auto; align-items: flex-end; text-align: end; }
+.bn__headline {
+  font-family: var(--s-head-font, inherit);
+  font-size: var(--s-head-size, var(--type-section));
+  font-weight: var(--type-heading-weight);
+  line-height: var(--type-heading-leading);
+  letter-spacing: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bn__body {
+  font-size: var(--s-body-size, var(--type-support));
+  line-height: 1.8;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bn__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  padding-inline: 1.25rem;
+  border-radius: 999px;
+  font-family: var(--s-cta-font, inherit);
+  font-size: var(--type-control);
+  line-height: 1.5;
+  background: var(--s-cta-fill, var(--champagne));
+  color: var(--s-cta-text, #140408);
+  border: 1px solid var(--s-cta-border, transparent);
+}
+.bn__countdown {
+  font-family: var(--font-dm-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--type-section);
+  line-height: 1.3;
+}
+
+/* Carousel */
+.bn-carousel { position: relative; }
+.bn-carousel__viewport { overflow: hidden; border-radius: var(--lux-radius, var(--radius)); }
+.bn-carousel__track { display: flex; touch-action: pan-y pinch-zoom; }
+.bn-carousel__slide { flex: 0 0 100%; min-inline-size: 0; }
+.bn-carousel__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+}
+.bn-carousel__btn,
+.bn-carousel__dot {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  border-radius: 999px;
+  color: var(--s-text, var(--foreground));
+}
+.bn-carousel__dot::before {
+  content: "";
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.35;
+  transition: opacity var(--duration-fast, 150ms) var(--ease-natural, ease);
+}
+.bn-carousel__dot[aria-current="true"]::before { opacity: 1; }
+
+/* Badges */
+.sbadges { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.sbadge {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.5rem;
+  padding-inline: 0.5rem;
+  border-radius: 999px;
+  font-size: var(--type-caption);
+  line-height: 1.5;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sf > .sbadges,
+.bn > .bn__badges { position: absolute; inset-block-start: 0.75rem; inset-inline-start: 0.75rem; z-index: 3; }
+
+/* Image + code */
+.sec-image { display: block; overflow: hidden; border-radius: var(--lux-radius, var(--radius)); min-block-size: var(--sf-min-h, auto); }
+.sec-code { display: block; inline-size: 100%; border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bn-carousel__dot::before { transition: none; }
+}

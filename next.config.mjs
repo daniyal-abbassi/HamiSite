@@ -66,6 +66,12 @@ const nextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      // Spec 049 code sections: only this sandboxed document may be framed, and only by the
+      // shop itself (its own CSP also sets frame-ancestors 'self'). Later rules win per key.
+      {
+        source: "/api/embed/:path*",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
     ];
   },
 };

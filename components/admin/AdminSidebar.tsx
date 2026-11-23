@@ -10,10 +10,12 @@ import {
   FolderTree,
   LayoutDashboard,
   LayoutGrid,
+  LayoutTemplate,
   LogOut,
   Menu,
   Package,
   Store,
+  Tag,
   UserCheck,
   Users,
   X,
@@ -44,6 +46,8 @@ const DESTINATIONS = [
   { href: "/admin/brands", label: "برندها", short: "برند", icon: Building2 },
   { href: "/admin/coupons", label: "کوپن‌ها", short: "کوپن", icon: BadgePercent },
   { href: "/admin/bundles", label: "سبدهای همکار", short: "سبدها", icon: Store },
+  { href: "/admin/sections", label: "بخش‌های سایت", short: "بخش‌ها", icon: LayoutTemplate },
+  { href: "/admin/badges", label: "برچسب‌ها", short: "برچسب", icon: Tag },
 ];
 
 /** The four sections an operator visits daily. Everything else is configuration and

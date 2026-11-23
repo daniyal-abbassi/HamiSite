@@ -380,6 +380,7 @@ model Product {
   cartItems       CartItem[]
   bundleItems     PartnerBundleItem[]
   coupons         Coupon[]  @relation("CouponProducts")
+  badges          ProductBadge[]
 
   @@index([mainCategoryId])
   @@index([brandId])
@@ -909,4 +910,94 @@ model PartnerBundleItem {
   @@index([bundleId])
   @@index([productId])
   @@map("partner_bundle_items")
+}
+
+// ============================================================================
+// VISUAL SECTION MANAGER (spec 049) — additive tables only
+// Layout data is a Puck document validated by lib/site-layout/schema.ts.
+// User ids are plain columns (no FK) so this feature adds no relation fields to User.
+// ============================================================================
+
+enum LayoutVersionSource {
+  PUBLISH
+  RESTORE
+}
+
+model SiteLayout {
+  key                String   @id
+  draft              Json
+  draftRev           Int      @default(0)
+  publishedVersionId Int?     @unique
+  updatedAt          DateTime @updatedAt
+  updatedById        Int?
+
+  @@map("site_layouts")
+}
+
+model SiteLayoutVersion {
+  id             Int                 @id @default(autoincrement())
+  layoutKey      String
+  data           Json
+  summary        String?
+  source         LayoutVersionSource
+  restoredFromId Int?
+  createdAt      DateTime            @default(now())
+  createdById    Int?
+
+  @@index([layoutKey, createdAt])
+  @@map("site_layout_versions")
+}
+
+model DeletedSection {
+  id          Int      @id @default(autoincrement())
+  layoutKey   String
+  sectionId   String
+  item        Json
+  formerIndex Int
+  deletedAt   DateTime @default(now())
+  deletedById Int?
+
+  @@index([layoutKey, deletedAt])
+  @@map("deleted_sections")
+}
+
+model Badge {
+  id        Int            @id @default(autoincrement())
+  text      String         @db.VarChar(24)
+  textColor String         @db.VarChar(9)
+  bgColor   String         @db.VarChar(9)
+  font      String?
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  products  ProductBadge[]
+
+  @@map("badges")
+}
+
+model ProductBadge {
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  badgeId   Int
+  badge     Badge   @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  order     Int     @default(0)
+
+  @@id([productId, badgeId])
+  @@index([badgeId])
+  @@map("product_badges")
+}
+
+model SiteFont {
+  id                Int      @id @default(autoincrement())
+  family            String   @unique
+  fileName          String
+  format            String
+  bytes             Int
+  hasPersianDigits  Boolean
+  rightsConfirmedAt DateTime
+  uploadedById      Int?
+  createdAt         DateTime @default(now())
+
+  @@map("site_fonts")
 }

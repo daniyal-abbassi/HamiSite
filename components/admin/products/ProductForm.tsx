@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { GooSwitch } from "@/components/ui/goo-switch";
 import { Textarea } from "@/components/ui/textarea";
 import { VariantsManager } from "@/components/admin/products/VariantsManager";
+import { ProductBadgesPicker } from "@/components/admin/products/ProductBadgesPicker";
 import { CatalogImageManager, type CatalogImage } from "@/components/admin/CatalogImageManager";
 import { apiErrorToFa } from "@/lib/api-error-fa";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
@@ -649,6 +650,15 @@ export function ProductForm({ mode, productId }: { mode: "new" | "edit"; product
           <h2 className="type-section">واریانت‌ها</h2>
           <div className="brand-hairline my-4" />
           <VariantsManager productId={productId} variants={variants} images={images} onImagesChange={setImages} onChanged={reloadProduct} />
+        </section>
+      )}
+
+      {/* Badges — edit only; saves on its own (spec 049) */}
+      {mode === "edit" && productId !== undefined && (
+        <section className="rounded-2xl border border-line bg-ink-2/60 p-6">
+          <h2 className="type-section">برچسب‌ها</h2>
+          <div className="brand-hairline my-4" />
+          <ProductBadgesPicker productId={productId} />
         </section>
       )}
 

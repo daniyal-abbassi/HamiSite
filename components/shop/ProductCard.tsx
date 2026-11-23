@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import type React from "react";
+import { BadgeChips } from "@/components/sections/SectionBadges";
+import type { BadgeView } from "@/lib/site-layout/render-context";
 import Image from "next/image";
 import { AdaptiveProductImage } from "@/components/shop/AdaptiveProductImage";
 import Link from "next/link";
@@ -96,6 +98,8 @@ export type ProductCardData = {
    */
   available?: boolean;
   specialOffer?: boolean;
+  /** Owner labels (spec 049). Shown beside the brand, never in place of stock or price. */
+  badges?: BadgeView[];
   variantColors?: string[];
   variants?: Array<{
     id: number;
@@ -239,6 +243,7 @@ export function ProductCard({
           >
             {brandLabel(product.brand?.name)}
           </span>
+          {product.badges?.length ? <BadgeChips badges={product.badges.slice(0, 2)} /> : null}
         </div>
 
         <h3 className="lux-name mt-1.5">
