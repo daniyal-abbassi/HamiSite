@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ApiError, codeForStatus, ok, parseJsonBody, readJson, withErrorHandling } from "@/lib/http";
 
@@ -43,7 +43,20 @@ describe("failure envelope codes", () => {
       throw new TypeError("kaboom");
     });
     expect(res.status).toBe(500);
-    expect((await res.json()).error.code).toBe("INTERNAL_ERROR");
+    const body = await res.json();
+    expect(body.error.code).toBe("INTERNAL_ERROR");
+    expect(body.error.details.errorId).toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  it("logs the unhandled error as one JSON line carrying the same errorId", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await withErrorHandling(async () => {
+      throw new TypeError("kaboom");
+    });
+    const { errorId } = (await res.json()).error.details;
+    const line = JSON.parse(spy.mock.calls.at(-1)![0] as string);
+    expect(line).toMatchObject({ level: "error", event: "api.unhandled", errorId, error: { name: "TypeError", message: "kaboom" } });
+    spy.mockRestore();
   });
 
   it("keeps the success envelope untouched", async () => {

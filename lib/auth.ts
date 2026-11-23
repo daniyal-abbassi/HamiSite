@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { ApiError, withErrorHandling } from "@/lib/http";
 import { SESSION_COOKIE_NAME, hashSessionToken } from "@/lib/session-token";
 import { assertSameOrigin } from "@/lib/security/csrf";
+import { log } from "@/lib/logger";
 
 export { SESSION_COOKIE_NAME, hashSessionToken } from "@/lib/session-token";
 
@@ -198,7 +199,9 @@ export function withAuth<Params = {}>(
   // signature against RouteContext<'/the/route'>, and a `| undefined` in the
   // second argument fails that check for every dynamic route.
   return async (request: Request, routeCtx: { params: Promise<Params> }) => {
-    return withErrorHandling(async () => {
+    const started = Date.now();
+    let actor: { id: number; role: Role } | null = null;
+    const result = await withErrorHandling(async () => {
       if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
         assertSameOrigin(request);
       }
@@ -214,6 +217,7 @@ export function withAuth<Params = {}>(
         throw ApiError.coded(403, "FORBIDDEN_ROLE", "Forbidden");
       }
 
+      actor = user;
       const params = await routeCtx.params;
       const response = await handler(request, { user, params });
       // Sliding expiry: every successful authenticated request refreshes the
@@ -225,5 +229,17 @@ export function withAuth<Params = {}>(
       }
       return response;
     });
+    // Audit trail: every admin change, its outcome and duration (grep `admin.action` + userId).
+    const who = actor as { id: number; role: Role } | null;
+    if (who?.role === Role.ADMIN && request.method !== "GET") {
+      log(result.status >= 500 ? "error" : result.status >= 400 ? "warn" : "info", "admin.action", {
+        userId: who.id,
+        method: request.method,
+        path: new URL(request.url).pathname,
+        status: result.status,
+        ms: Date.now() - started,
+      });
+    }
+    return result;
   };
 }

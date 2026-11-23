@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { z } from "zod";
 import type { ApiErrorCode } from "@/types/api";
+import { log, newErrorId } from "@/lib/logger";
 
 export class ApiError extends Error {
   status: number;
@@ -90,8 +91,9 @@ export async function withErrorHandling(handler: () => Promise<NextResponse>) {
       return fail(error.status, error.message, error.details, error.code);
     }
 
-    console.error("Unhandled API error", error);
-    return fail(500, "Internal server error", undefined, "INTERNAL_ERROR");
+    const errorId = newErrorId();
+    log("error", "api.unhandled", { errorId, error });
+    return fail(500, "Internal server error", { errorId }, "INTERNAL_ERROR");
   }
 }
 
