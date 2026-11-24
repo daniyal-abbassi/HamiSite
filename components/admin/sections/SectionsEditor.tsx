@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionBar, Puck, createUsePuck, setDeep, type Data, type PuckAction } from "@puckeditor/core";
 import "@puckeditor/core/no-external.css"; // never fetch Puck's CDN font (CSP + no outside dependencies)
+import "./sections-editor.css";
 import { ArrowDown, ArrowUp, Eye, RotateCcw, Save, Send, Trash2, TriangleAlert } from "lucide-react";
 import { apiGet, apiMutate, ApiClientError } from "@/lib/api-client";
 import { apiErrorToFa } from "@/lib/api-error-fa";
@@ -60,6 +61,12 @@ export function SectionsEditor() {
   const [badges, setBadges] = useState<Record<number, BadgeView>>({});
   const [editorKey, setEditorKey] = useState(0);
   const dispatchRef = useRef<((a: PuckAction) => void) | null>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    return patchPuckA11y(shell);
+  }, [editorKey]);
 
   const load = useCallback(async () => {
     const res = await apiGet<LayoutResponse>("/api/admin/layouts/home");
@@ -95,6 +102,20 @@ export function SectionsEditor() {
   );
 
   const live = useMemo(() => (data ? check(data, "save") : { issues: [], warnings: [] }), [data]);
+
+  // The add-section catalogue lists only what can still be inserted; an emptied category is hidden.
+  // (Hiding entries from inside Puck's drawer item left nameless, empty buttons behind.)
+  const presentKey = data ? [...new Set(data.content.map((c) => c.type))].sort().join(",") : "";
+  const config = useMemo(() => {
+    const present = new Set(presentKey.split(","));
+    const categories = Object.fromEntries(
+      Object.entries(editorConfig.categories ?? {}).map(([key, category]) => {
+        const components = (category.components ?? []).map(String).filter((name) => canInsert(name, present));
+        return [key, { ...category, components, visible: category.visible !== false && components.length > 0 }];
+      }),
+    );
+    return { ...editorConfig, categories };
+  }, [presentKey]);
   const issues = serverIssues.length ? serverIssues : live.issues;
 
   const handleError = (e: unknown) => {
@@ -256,10 +277,10 @@ export function SectionsEditor() {
         </ul>
       ) : null}
 
-      <div dir="rtl" lang="fa" className="overflow-hidden rounded-2xl border border-line" style={{ height: "min(85dvh, 60rem)" }}>
+      <div ref={shellRef} dir="rtl" lang="fa" className="sections-editor overflow-hidden rounded-2xl border border-line" style={{ height: "min(85dvh, 60rem)" }}>
         <Puck
           key={editorKey}
-          config={editorConfig}
+          config={config}
           data={initialData ?? data}
           metadata={metadata}
           dictionary={faDictionary}
@@ -296,7 +317,6 @@ export function SectionsEditor() {
                 <ActionBar.Group>{children}</ActionBar.Group>
               </ActionBar>
             ),
-            drawerItem: ({ children, name }) => <DrawerGate name={name}>{children}</DrawerGate>,
           }}
         />
       </div>
@@ -392,9 +412,33 @@ function MoveAndDelete() {
   );
 }
 
-/** Hide catalogue entries the page cannot take (singletons already present, legacy types). */
-function DrawerGate({ name, children }: { name: string; children: React.ReactNode }) {
-  const content = usePuckStore((s) => s.appState.data.content);
-  const present = useMemo(() => new Set(content.map((c) => c.type)), [content]);
-  return canInsert(name, present) ? <>{children}</> : null;
+/**
+ * Puck gaps it has no option for (spec 049 T094): its sidebar tabs are plain divs that a keyboard
+ * cannot reach, and its canvas iframe has no title. Patched in place, re-applied as Puck re-renders.
+ */
+function patchPuckA11y(shell: HTMLElement) {
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).click();
+  };
+  const patched = new Set<HTMLElement>();
+  const apply = () => {
+    shell.querySelectorAll<HTMLElement>('[class*="_NavItem-link_"]').forEach((tab) => {
+      if (patched.has(tab)) return;
+      patched.add(tab);
+      tab.setAttribute("role", "button");
+      tab.tabIndex = 0;
+      tab.addEventListener("keydown", onKey);
+    });
+    const frame = shell.querySelector("iframe");
+    if (frame && !frame.title) frame.title = "پیش‌نمایش صفحه در ویرایشگر";
+  };
+  apply();
+  const observer = new MutationObserver(apply);
+  observer.observe(shell, { childList: true, subtree: true });
+  return () => {
+    observer.disconnect();
+    patched.forEach((tab) => tab.removeEventListener("keydown", onKey));
+  };
 }

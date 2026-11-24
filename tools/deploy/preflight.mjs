@@ -227,6 +227,31 @@ async function runPreflight() {
     remedy: isDestructiveBlocked ? undefined : "Ensure db:reset exits with error to protect production data.",
   });
 
+  // 4b. Uploaded site media (spec 049): homepage banners, images and owner fonts live here.
+  // It must survive deploys (keep it outside the release directory, like catalogue uploads),
+  // and the app must be able to write to it, or every upload fails with a 500.
+  const mediaStart = Date.now();
+  const mediaDir = path.resolve(ROOT_DIR, mergedEnv.SITE_MEDIA_DIR?.trim() || "data/uploads/site-media");
+  let mediaError = null;
+  try {
+    fs.mkdirSync(mediaDir, { recursive: true });
+    fs.accessSync(mediaDir, fs.constants.W_OK);
+  } catch (error) {
+    mediaError = error instanceof Error ? error.message : String(error);
+  }
+  recordCheck({
+    name: "Site Media Directory",
+    description: "SITE_MEDIA_DIR exists and is writable (homepage banner, image and font uploads)",
+    category: "storage",
+    passed: mediaError === null,
+    message: mediaError === null ? `Writable: ${mediaDir}` : `Not writable: ${mediaDir} (${mediaError})`,
+    durationMs: Date.now() - mediaStart,
+    remedy:
+      mediaError === null
+        ? undefined
+        : "Set SITE_MEDIA_DIR to a persistent directory outside the release folder and give the app user write access (chown/chmod).",
+  });
+
   // 5. Standalone Build & Static Asset Verification
   const buildStart = Date.now();
   if (skipBuildCheck) {

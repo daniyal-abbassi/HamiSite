@@ -81,12 +81,21 @@ const action = (page: Page, label: string, name: string) =>
 
 const TELEGRAM = "کانال تلگرام — دریافت لیست روزانهٔ قیمت و موجودی";
 
+/**
+ * Opens an array item (found by its text: the summary has no accessible name of its own).
+ * Clicks the text end of the row: its centre holds the duplicate/delete buttons.
+ */
+async function openSummary(page: Page, text: string) {
+  const summary = page.locator("main").getByText(text, { exact: true }).filter({ visible: true }).first();
+  const box = await summary.boundingBox();
+  await summary.click({ position: { x: box!.width - 12, y: box!.height / 2 } }); // RTL: text starts on the right
+}
+
 /** Selects the hero and replaces the first announcement's text (`current` is what it shows now). */
 async function editTicker(page: Page, current: string, next: string) {
   await outline(page).click();
   await outlineItem(page, "بخش اصلی (هیرو)").click();
-  // array item summary has no accessible name, so it is found by its text
-  await page.locator("main").getByText(current, { exact: true }).filter({ visible: true }).first().click();
+  await openSummary(page, current);
   await page.getByRole("textbox", { name: /متن/ }).first().fill(next);
 }
 
@@ -189,14 +198,7 @@ test("US1: hide, delete and reorder sections, edit the ticker, publish, restore"
     // 2. ticker text
     const ticker = `اطلاعیهٔ آزمایشی ${Date.now()}`;
     await outlineItem(page, "بخش اصلی (هیرو)").click();
-    await page
-      .locator("main")
-      .getByText("کانال تلگرام — دریافت لیست روزانهٔ قیمت و موجودی", {
-        exact: true,
-      })
-      .filter({ visible: true })
-      .first()
-      .click(); // array item summary has no accessible name
+    await openSummary(page, "کانال تلگرام — دریافت لیست روزانهٔ قیمت و موجودی");
     const text = page.getByRole("textbox", { name: /متن/ }).first();
     await text.fill(ticker);
 
@@ -395,4 +397,165 @@ test("US2: banner carousel autoplay, pause, controls, reduced motion, mobile art
   } finally {
     await resetHome(page, origin);
   }
+});
+
+test("US3: countdown never goes negative, shows its message at zero, and the section hides at endsAt", async ({ page, browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const origin = new URL(baseURL!).origin;
+  await page.goto("/");
+  expect((await page.context().request.post("/api/auth/login", { headers: { origin }, data: { identifier, password } })).status()).toBe(200);
+  try {
+    const image = await uploadImage(page, origin, "#3a2a5c", 1920, 640);
+    const now = Date.now();
+    const at = (ms: number) => new Date(now + ms).toISOString();
+    const timed = {
+      type: "Banners",
+      props: {
+        ...sectionDefaults, id: "e2e-timed", label: "بنر زمان‌دار", display: "single", autoplay: false, intervalSec: 6,
+        endsAt: at(120_000),
+        items: [banner("t1", image, {
+          textPosition: "center", headline: "حراج آزمایشی",
+          countdown: { target: at(60_000), onZero: "message", message: "حراج تمام شد" },
+        })],
+      },
+    };
+    await publishContent(page, origin, withSection(timed));
+
+    const ctx = await browser.newContext();
+    const shop = await ctx.newPage();
+    await shop.clock.install({ time: now });
+    await shop.goto("/");
+    const timer = shop.getByRole("timer");
+    await expect(timer).toBeVisible();
+    for (let elapsed = 0; elapsed < 59_000; elapsed += 10_000) {
+      expect(await timer.innerText()).not.toContain("-");
+      await shop.clock.runFor(10_000);
+    }
+    await shop.clock.runFor(3_000); // past the countdown target
+    await expect(shop.getByText("حراج تمام شد")).toBeVisible();
+    await expect(timer).toHaveCount(0);
+    await expect(shop.getByText("حراج آزمایشی")).toBeVisible();
+    await shop.clock.runFor(60_000); // past the section's endsAt, page never reloaded
+    await expect(shop.getByText("حراج آزمایشی")).toHaveCount(0);
+    await ctx.close();
+
+    // the dashboard marks the section as ended once its end time has passed
+    await page.clock.install({ time: now + 180_000 });
+    await page.goto("/admin/sections");
+    await expect(page.getByRole("button", { name: "انتشار" })).toBeVisible({ timeout: 120_000 });
+    await expect(canvas(page).getByRole("button", { name: /بنر زمان‌دار پایان‌یافته/ })).toBeVisible();
+  } finally {
+    await resetHome(page, origin);
+  }
+});
+
+test("US5: a mobile-only compact banner shows on phones at its preset height and leaves no gap on desktop", async ({ page, browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const origin = new URL(baseURL!).origin;
+  await page.goto("/");
+  expect((await page.context().request.post("/api/auth/login", { headers: { origin }, data: { identifier, password } })).status()).toBe(200);
+  /** Gap in px between the hero and the Black Friday video, which the test banner sits between. */
+  const heroToNext = async (p: Page) =>
+    p.evaluate(() => {
+      const hero = document.getElementById("top")!.getBoundingClientRect();
+      const next = document.querySelector('[aria-label="بلک‌فرایدی حامی همراه"]')!.getBoundingClientRect();
+      return Math.round(next.top - hero.bottom);
+    });
+  try {
+    await resetHome(page, origin);
+    const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const wide = await desktop.newPage();
+    await wide.goto("/");
+    const baselineGap = await heroToNext(wide);
+
+    const image = await uploadImage(page, origin, "#1f5a5a", 1920, 640);
+    const sized = (height: string) => ({
+      type: "Banners",
+      props: {
+        ...sectionDefaults, id: "e2e-mobile", label: "بنر موبایل", devices: "mobile", width: "contained", height,
+        display: "single", autoplay: false, intervalSec: 6, items: [banner("m1", image)],
+      },
+    });
+    await publishContent(page, origin, withSection(sized("compact")));
+
+    // desktop: the banner is not rendered visibly and the neighbours keep their original spacing
+    await wide.goto("/");
+    await expect(wide.getByRole("img", { name: "بنر m1" })).toBeHidden();
+    expect(await heroToNext(wide)).toBe(baselineGap);
+    await desktop.close();
+
+    // phone: visible, compact preset = clamp(12rem, 28vw, 18rem) = 192 px at 390 px, never distorted
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const small = await phone.newPage();
+    const expected = { compact: 192, standard: 288, tall: 416 }; // 12rem, 18rem, 26rem floors at 390 px
+    for (const [preset, px] of Object.entries(expected)) {
+      if (preset !== "compact") await publishContent(page, origin, withSection(sized(preset)));
+      await small.goto("/");
+      const img = small.getByRole("img", { name: "بنر m1" });
+      await expect(img).toBeVisible();
+      const box = await img.evaluate((i) => {
+        const frame = i.closest(".bn")!.getBoundingClientRect();
+        return { h: Math.round(frame.height), fit: getComputedStyle(i).objectFit };
+      });
+      expect(box.fit, `${preset} keeps the image's proportions`).toBe("cover");
+      expect(box.h, `${preset} height`).toBe(px);
+    }
+    await phone.close();
+  } finally {
+    await resetHome(page, origin);
+  }
+});
+
+test("US1: sections can be reordered by dragging in the RTL outline", async ({ page, baseURL }) => {
+  test.setTimeout(240_000);
+  const origin = new URL(baseURL!).origin;
+  await openEditor(page, origin);
+  try {
+    await outline(page).click();
+    const from = await outlineItem(page, "برندها").boundingBox();
+    const to = await outlineItem(page, "دسته‌بندی‌ها").boundingBox();
+    // dnd-kit needs a real pointer gesture: press, move past its activation distance, then settle above the target
+    await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2 - 10, { steps: 5 });
+    await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 4, { steps: 30 });
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "ذخیرهٔ پیش‌نویس" }), "the drop did not change the order").toBeEnabled({ timeout: 10_000 });
+    await saveDraft(page);
+    const { data } = await (await page.context().request.get("/api/admin/layouts/home")).json();
+    const ids: string[] = data.draft.content.map((s: { props: { id: string } }) => s.props.id);
+    expect(ids.indexOf("brands")).toBe(ids.indexOf("categories") - 1);
+  } finally {
+    await resetHome(page, origin);
+  }
+});
+
+test("T094: the editor's tabs work from the keyboard, the canvas frame is titled, no control is nameless", async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  const origin = new URL(baseURL!).origin;
+  await openEditor(page, origin);
+  await expect(page.locator("main iframe")).toHaveAttribute("title", "پیش‌نمایش صفحه در ویرایشگر");
+
+  const orderTab = page.locator("main").getByRole("button", { name: "ترتیب", exact: true });
+  await orderTab.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "ترتیب بخش‌ها" })).toBeVisible();
+
+  // every shop section is already on the page, so its catalogue category is gone instead of empty
+  const addTab = page.locator("main").getByRole("button", { name: "افزودن بخش", exact: true });
+  await addTab.focus();
+  await page.keyboard.press(" ");
+  await expect(page.getByRole("button", { name: "تصویر", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "بخش‌های فروشگاه" })).toHaveCount(0);
+  const nameless = await page.locator("main button:visible").evaluateAll((buttons) =>
+    buttons.filter((b) => !(b.getAttribute("aria-label") || b.getAttribute("title") || b.textContent?.trim())).length,
+  );
+  expect(nameless).toBe(0);
+
+  // Readable outline labels on Puck's light panel. (44 px targets for Puck's own controls are an
+  // open gap: raising them broke drag-and-drop, see sections-editor.css.)
+  await orderTab.click();
+  const row = page.locator("main").getByRole("listitem").getByRole("button", { name: "برندها", exact: true }).first();
+  expect(await row.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(24, 24, 24)");
 });

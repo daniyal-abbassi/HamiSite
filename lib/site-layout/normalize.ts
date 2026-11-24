@@ -45,14 +45,24 @@ function cleanItem(item: Record<string, Json>): Record<string, Json> {
 
 export function normalizeLayout(data: Json): Json {
   if (!isPlainObject(data) || !Array.isArray(data.content)) return data;
+  // Puck's array "duplicate" copies an item's id too; ids are internal keys, so a repeat gets a
+  // fresh suffix instead of blocking the save with a duplicate-id error the owner cannot fix.
+  const seen = new Set<string>();
+  const uniqueId = (item: Record<string, Json>) => {
+    if (typeof item.id !== "string" || !item.id) return item;
+    let id = item.id;
+    for (let n = 2; seen.has(id); n++) id = `${item.id}-${n}`;
+    seen.add(id);
+    return id === item.id ? item : { ...item, id };
+  };
   return {
     root: isPlainObject(data.root) ? { props: isPlainObject(data.root.props) ? { title: data.root.props.title ?? "" } : {} } : {},
     content: data.content.map((section) => {
       if (!isPlainObject(section) || !isPlainObject(section.props)) return section;
       const type = section.type === "BannerSlider" ? "Banners" : section.type;
       const props = cleanItem(section.props);
-      if (Array.isArray(props.items)) props.items = props.items.map((i) => (isPlainObject(i) ? cleanItem(i) : i));
-      if (Array.isArray(props.announcements)) props.announcements = props.announcements.map((a) => (isPlainObject(a) ? cleanItem(a) : a));
+      if (Array.isArray(props.items)) props.items = props.items.map((i) => (isPlainObject(i) ? uniqueId(cleanItem(i)) : i));
+      if (Array.isArray(props.announcements)) props.announcements = props.announcements.map((a) => (isPlainObject(a) ? uniqueId(cleanItem(a)) : a));
       return { type, props };
     }),
   };

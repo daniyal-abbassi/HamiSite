@@ -48,5 +48,20 @@ Newest entry last. `tasks.md` checkboxes are the plan; this file is what actuall
 - [x] LOG_FILE env: logger also appends to a file (set in .env for local dev).
 - [x] T041 US2 e2e passes. Fixed: carousel kept auto-advancing while keyboard focus or the
       pointer was on its dots/arrows (Embla only watched the viewport); now paused region-wide.
-- [ ] T053 US3, T060 US5 e2e blocks
-- [ ] T092–T098 polish (UI Verify captures, visual + a11y passes, SITE_MEDIA_DIR docs, perf, quickstart, graphify)
+- [x] Committed (2026-11-24): e2d6e11 logging, 96184fb feature 049 — on branch
+      `feat/049-visual-section-manager` (moved off `bf-hero-video-preview`, which is back at cfa004f).
+      Left uncommitted on purpose: owner's `.env.example` SMS key line and specs/048 tasks.md tick.
+- [x] T053 US3 e2e passes (page.clock: countdown, message at zero, ScheduleGate hides at endsAt, «پایان‌یافته»).
+- [x] T060 US5 e2e passes (mobile-only compact banner: 192/288/416 px presets at 390, no desktop gap).
+- [x] T018 step 5: RTL drag in the outline (e2e).
+- [x] T094 (partial): Puck sidebar tabs keyboard-operable (role=button, Enter/Space), canvas
+      iframe titled, no nameless drawer buttons (catalogue filtered in config, DrawerGate removed),
+      outline labels readable (were ~1:1 light-on-white). Fixed: duplicating an announcement/banner
+      copied its id and blocked saving — normalizeLayout now re-ids repeats.
+      OPEN: Puck's own controls are 24–40 px (<44). A min-size override broke outline drag-and-drop,
+      so it was reverted; needs a Puck-level fix or custom outline.
+- [x] T095: preflight "Site Media Directory" check + SITE_MEDIA_DIR and log-retrace notes in CLAUDE.md.
+- [x] T096 (partial): no Puck code on `/`; Embla/autoplay now load only when a carousel is
+      rendered (LazyBannerCarousel; next/dynamic must sit in a client component to split).
+      Dev CLS ≈ 0.005. OPEN: LCP vs pre-feature baseline on a production build.
+- [ ] T092 UI Verify captures, T093 visual pass, T097 quickstart incl. `npm run build`, T098.

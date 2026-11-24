@@ -229,7 +229,7 @@ no gaps.
   - `GET …/deleted` purges rows older than 30 days.
   - `POST …/deleted/[id]/restore` re-inserts at `min(formerIndex, length)`.
   - Use the helpers in `tests/helpers/db.ts` and `tests/helpers/request.ts`.
-- [ ] T018 [P] [US1] Write `e2e/section-manager.spec.ts` (US1 block). Sign in as admin, open
+- [x] T018 [P] [US1] Write `e2e/section-manager.spec.ts` (US1 block). Sign in as admin, open
   `/admin/sections`, then:
   1. Hide «بنر بلک‌فرایدی» and delete the Black Friday video (confirm dialog). Move
      `DiscountedProducts` above `FeaturedProducts` using the move-up control, operated by
@@ -333,7 +333,7 @@ a conflict notice.
   - `discard` resets the draft to the published data and increments `draftRev`.
   - `GET /api/admin/preview` → 307 to `/` with the Draft Mode cookie, and 403 for non-admins.
   - `validate` returns issues without writing.
-- [ ] T032 [P] [US7] Extend `e2e/section-manager.spec.ts` (US7 block):
+- [x] T032 [P] [US7] Extend `e2e/section-manager.spec.ts` (US7 block):
   - Edit and save a draft; a second browser context (signed out) sees the published `/`.
   - «پیش‌نمایش کامل» shows the draft with the «پیش‌نمایش» bar.
   - Publish, then restore the previous version and assert `/` reverts.
@@ -401,7 +401,7 @@ uploads, at 360 px and desktop. Rejected uploads show Persian errors. Video play
   - `GET /api/site-media/<file>` → 200 with `Accept-Ranges: bytes`; `Range: bytes=0-1` → 206
     with `Content-Range: bytes 0-1/<size>` and 2 bytes; an unsatisfiable range → 416; a bad
     filename pattern → 404.
-- [ ] T041 [P] [US2] Extend `e2e/section-manager.spec.ts` (US2 block):
+- [x] T041 [P] [US2] Extend `e2e/section-manager.spec.ts` (US2 block):
   - Add «چند بنر» with three uploaded images in carousel style. Check auto-advance; pause on
     hover and on keyboard focus; arrows and dots; no auto-advance under
     `emulateMedia({ reducedMotion: "reduce" })`.
@@ -496,7 +496,7 @@ its countdown shows the owner's message at zero.
 - [ ] T052 [P] [US3] Extend `tests/unit/site-layout/validate.test.ts`: `startsAt ≥ endsAt` →
   issue «زمان شروع باید پیش از زمان پایان باشد»; a countdown `target` in the past → warning,
   not an issue.
-- [ ] T053 [P] [US3] Extend `e2e/section-manager.spec.ts` (US3 block) using
+- [x] T053 [P] [US3] Extend `e2e/section-manager.spec.ts` (US3 block) using
   `page.clock`:
   - A banner with `endsAt = now + 2 min` and a countdown with `onZero: "message"`.
   - Advance the clock: the countdown never shows a negative value, the message appears at
@@ -552,7 +552,7 @@ phones at compact height. Desktop is unaffected and has no gap.
 
 ### Tests for User Story 5
 
-- [ ] T060 [P] [US5] Extend `e2e/section-manager.spec.ts` (US5 block):
+- [x] T060 [P] [US5] Extend `e2e/section-manager.spec.ts` (US5 block):
   - A banner set to `contained`, `compact`, `mobile` is visible at 390 px with its compact
     height, and absent at 1440 px, where the neighbouring sections are adjacent with no gap.
   - Switching height presets causes no image distortion (`object-fit` check).

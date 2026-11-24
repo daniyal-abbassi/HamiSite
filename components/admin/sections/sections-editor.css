@@ -1,0 +1,16 @@
+/*
+ * Open gap (spec 049 T094): Puck's own header toggles, undo/redo, outline rows, chevrons and
+ * zoom buttons are 24–40 px, under the 44 px rule. Raising them with min-size here broke
+ * drag-and-drop reordering in the outline (dnd-kit's drop detection), so it is not applied.
+ */
+
+/*
+ * Puck's panels are light, but the admin shell is dark and its light text colour is
+ * inherited by Puck parts that set none (the outline rows read at ~1:1 contrast).
+ * Give the editor Puck's own ink on its own paper.
+ */
+.sections-editor {
+  color: var(--puck-color-grey-01);
+  background-color: var(--puck-color-white, #fff);
+  color-scheme: light;
+}

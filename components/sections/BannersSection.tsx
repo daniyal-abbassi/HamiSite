@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { SectionOf } from "@/lib/site-layout/schema";
 import type { BadgeView, RenderContext } from "@/lib/site-layout/render-context";
 import { BannerItem } from "./BannerItem";
-import { BannerCarousel } from "./BannerCarousel";
+import { LazyBannerCarousel as BannerCarousel } from "./LazyBannerCarousel";
 
 type Props = SectionOf<"Banners">["props"];
 
