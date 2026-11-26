@@ -100,6 +100,16 @@
   max-inline-size: 40rem;
 }
 @media (min-width: 1024px) { .bn__text { padding: 2.5rem; } }
+/*
+ * Wide screens: a scrim instead of a full tint, so the photo stays visible. It is solid across
+ * the whole text block (max 40rem from its edge), so the contrast check still holds under the
+ * text, and fades out beyond it. Phones and centred text keep the full overlay. The site is
+ * always RTL: inline-start is the right edge.
+ */
+@media (min-width: 1024px) {
+  .bn__overlay--start { background: linear-gradient(to left, var(--bn-overlay) 40rem, transparent calc(40rem + 30%)); }
+  .bn__overlay--end { background: linear-gradient(to right, var(--bn-overlay) 40rem, transparent calc(40rem + 30%)); }
+}
 .bn__text--start { inset-inline-end: auto; align-items: flex-start; text-align: start; }
 .bn__text--center { margin-inline: auto; align-items: center; text-align: center; justify-content: center; }
 .bn__text--end { inset-inline-start: auto; align-items: flex-end; text-align: end; }
@@ -137,7 +147,8 @@
   border: 1px solid var(--s-cta-border, transparent);
 }
 .bn__countdown {
-  font-family: var(--font-dm-mono);
+  /* Site font, like the Black Friday countdown: DM Mono has no Persian glyphs, so "روز و" and
+     the Persian digits fell back at monospace widths and read letter-spaced. */
   font-variant-numeric: tabular-nums;
   font-size: var(--type-section);
   line-height: 1.3;

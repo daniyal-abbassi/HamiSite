@@ -64,4 +64,42 @@ Newest entry last. `tasks.md` checkboxes are the plan; this file is what actuall
 - [x] T096 (partial): no Puck code on `/`; Embla/autoplay now load only when a carousel is
       rendered (LazyBannerCarousel; next/dynamic must sit in a client component to split).
       Dev CLS ≈ 0.005. OPEN: LCP vs pre-feature baseline on a production build.
-- [ ] T092 UI Verify captures, T093 visual pass, T097 quickstart incl. `npm run build`, T098.
+
+### 2026-11-25 — session 3, continued
+- [x] T092: `e2e/uiverify-sections.spec.ts` — named UI Verify snapshots of every section state at
+      1440/390/360 plus the editor at 1440/390. Archives land in `uiverify-archive/`
+      (`UIVERIFY_ARCHIVE_DIR`); upload with `uiverify upload --static-dir …` is left to the owner.
+      Product-card badges are not captured (the throwaway DB has no products).
+      Shared e2e setup moved to `e2e/helpers/site-layout.ts`.
+- [x] T093 visual pass (screenshots via `SECTIONS_SHOTS_DIR`). Fixed: banner overlays were a flat
+      80–90% tint that washed out the photo — on ≥1024px start/end text now gets a scrim, solid
+      across the 40rem text block (contrast check still valid) and fading beyond. Countdown used
+      DM Mono, which has no Persian glyphs, so "روز و" and the digits read letter-spaced — now the
+      site font with tabular digits. Code frames never shrank below the 240px placeholder (the
+      reporter measured <html>, whose scrollHeight is never below the frame) — now measures <body>
+      with `display: flow-root`.
+- [x] T094 44px gap closed: the full min-size rule is back. The "broken drag" was the scripted
+      gesture hitting dnd-kit auto-scroll in a 720px-tall test viewport; the drag test now uses
+      1100px and passes with the rule on.
+- [x] T097 §1 gates: typecheck clean, unit 674/674, backend 985/985.
+- [x] T097 Playwright full suite (throwaway DB, `--workers 1`): 31 passed, 14 failed. Every
+      failure is in the pre-existing catalogue specs (storefront-query-contracts, uiverify-home,
+      -product, -shop): no product cards, «Galaxy A56» absent, product page 404. `db:seed` imports
+      0 products here (legacy import data is not on this machine), so these need the owner's real
+      catalogue. All spec 049 suites pass.
+- [x] `npm run build` passes. `/` first-load JS 185 kB (e2d6e11) → 189 kB.
+- [x] T096 on production builds, feature vs e2d6e11 built in a worktree, same throwaway DB:
+      LCP 1440: 404–720 vs 376–788 ms; 390: 424–540 vs 464–508 ms — no change.
+      CLS median 0.004 (1440) / 0.0017 (390) in both. No Puck chunk (checked by chunk contents)
+      and no Embla code requested on `/`.
+      OPEN observation: at 390 px the feature build hit CLS ≈ 0.19 in 2/40 runs (baseline 0/40).
+      Cause: the browser painted mid-stream with only the hero photo parsed, then the title and
+      actions arrived and the hero grew 596 → 672 px. Delayed fonts and HTML diff ruled out; no
+      blocking tag in the hero. Not conclusive as a regression at this sample size. A mobile
+      min-height on `.homepage-hero` would remove it either way — owner's call, re-check on the host.
+- [ ] T097 §2–§9 manual browser pass (owner).
+- [ ] MERGE BLOCKER: run the 14 catalogue specs against the real catalogue (read-only, no
+      E2E_THROWAWAY_DB). The homepage is now rendered by the section manager, so
+      uiverify-home is the main regression check for 049 and has not run with products.
+      Default layout order verified equal to the pre-feature page.tsx order.
+- [x] T098 `graphify update .` done; file list and commit groupings handed to the owner.

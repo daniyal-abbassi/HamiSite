@@ -46,7 +46,7 @@ export function BannerItem({
   const inner = (
     <>
       <BannerMedia media={banner.media} mobileMedia={banner.mobileMedia} alt={banner.alt} fill={fill} priority={priority} onBroken={hide} />
-      {hasText ? <span className="bn__overlay" aria-hidden="true" /> : null}
+      {hasText ? <span className={`bn__overlay bn__overlay--${banner.textPosition}`} aria-hidden="true" /> : null}
       {badges.length ? <BadgeChips badges={badges} className="bn__badges" /> : null}
       {hasText ? (
         <span className={`bn__text bn__text--${banner.textPosition}`}>

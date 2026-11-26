@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { DEFAULT_HOME_LAYOUT } from "../lib/site-layout/defaults";
+import { banner, publishContent, resetHome, sectionDefaults, uploadImage, withSection } from "./helpers/site-layout";
 
 /**
  * Section manager, US1 (spec 049 T018): hide, delete, reorder by keyboard, edit the
@@ -14,28 +14,6 @@ test.skip(
   "set E2E_THROWAWAY_DB=1, E2E_ADMIN_IDENTIFIER and E2E_ADMIN_PASSWORD",
 );
 test.describe.configure({ mode: "serial" });
-
-/** Publishes today's homepage, so every run starts and ends in the same state. */
-async function resetHome(page: Page, origin: string) {
-  const api = page.context().request;
-  const { data: state } = await (
-    await api.get("/api/admin/layouts/home")
-  ).json();
-  const saved = await api.put("/api/admin/layouts/home/draft", {
-    headers: { origin },
-    data: { expectedRev: state.draftRev, data: DEFAULT_HOME_LAYOUT },
-  });
-  expect(saved.ok(), await saved.text()).toBeTruthy();
-  const { data: draft } = await saved.json();
-  expect(
-    (
-      await api.post("/api/admin/layouts/home/publish", {
-        headers: { origin },
-        data: { expectedRev: draft.draftRev },
-      })
-    ).ok(),
-  ).toBeTruthy();
-}
 
 async function openEditor(page: Page, origin: string) {
   expect(
@@ -114,56 +92,6 @@ async function shopperSees(browser: Browser, text: string) {
   return seen > 0;
 }
 
-/** Publishes `content` (today's homepage sections plus whatever the test adds) through the API. */
-async function publishContent(page: Page, origin: string, content: unknown[]) {
-  const api = page.context().request;
-  const { data: state } = await (await api.get("/api/admin/layouts/home")).json();
-  const saved = await api.put("/api/admin/layouts/home/draft", {
-    headers: { origin },
-    data: { expectedRev: state.draftRev, data: { ...DEFAULT_HOME_LAYOUT, content } },
-  });
-  expect(saved.ok(), await saved.text()).toBeTruthy();
-  const { data: draft } = await saved.json();
-  const pub = await api.post("/api/admin/layouts/home/publish", { headers: { origin }, data: { expectedRev: draft.draftRev } });
-  expect(pub.ok(), await pub.text()).toBeTruthy();
-}
-
-/** Uploads a solid-colour PNG drawn in the browser; returns the media object a banner stores. */
-async function uploadImage(page: Page, origin: string, color: string, width: number, height: number) {
-  const base64 = await page.evaluate(
-    ([c, w, h]) => {
-      const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
-      const g = canvas.getContext("2d")!;
-      g.fillStyle = c as string;
-      g.fillRect(0, 0, w as number, h as number);
-      return canvas.toDataURL("image/png").split(",")[1];
-    },
-    [color, width, height] as const,
-  );
-  const res = await page.context().request.post("/api/admin/site-media", {
-    headers: { origin },
-    multipart: {
-      file: { name: `${color.slice(1)}.png`, mimeType: "image/png", buffer: Buffer.from(base64, "base64") },
-      purpose: "image",
-      width: String(width),
-      height: String(height),
-    },
-  });
-  expect(res.ok(), await res.text()).toBeTruthy();
-  const { data } = await res.json();
-  return { kind: "image" as const, url: data.url as string, width, height };
-}
-
-const sectionDefaults = {
-  hidden: false, devices: "all", width: "full", height: "natural", spaceTop: "none", spaceBottom: "none",
-  startsAt: null, endsAt: null, badgeIds: [], style: null,
-};
-const banner = (id: string, media: unknown, extra: Record<string, unknown> = {}) => ({
-  id, media, mobileMedia: null, alt: `بنر ${id}`, headline: "", body: "", ctaLabel: "", href: null,
-  textPosition: "none", treatment: "brand-ink", overlay: null, style: null, countdown: null,
-  startsAt: null, endsAt: null, badgeIds: [], ...extra,
-});
-const withSection = (section: unknown) => [DEFAULT_HOME_LAYOUT.content[0], section, ...DEFAULT_HOME_LAYOUT.content.slice(1)];
 
 test("US1: hide, delete and reorder sections, edit the ticker, publish, restore", async ({
   page,
@@ -509,6 +437,9 @@ test("US5: a mobile-only compact banner shows on phones at its preset height and
 test("US1: sections can be reordered by dragging in the RTL outline", async ({ page, baseURL }) => {
   test.setTimeout(240_000);
   const origin = new URL(baseURL!).origin;
+  // Tall enough that the whole outline is on screen: a drop near the scroll edge triggers
+  // dnd-kit's auto-scroll mid-gesture, which a scripted drag cannot follow.
+  await page.setViewportSize({ width: 1440, height: 1100 });
   await openEditor(page, origin);
   try {
     await outline(page).click();
@@ -553,9 +484,12 @@ test("T094: the editor's tabs work from the keyboard, the canvas frame is titled
   );
   expect(nameless).toBe(0);
 
-  // Readable outline labels on Puck's light panel. (44 px targets for Puck's own controls are an
-  // open gap: raising them broke drag-and-drop, see sections-editor.css.)
+  // 44×44 targets everywhere in the editor, and readable outline labels on Puck's light panel
   await orderTab.click();
+  const tooSmall = await page.locator("main button:visible, main [role=button]:visible, main select:visible").evaluateAll((els) =>
+    els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && (r.width < 44 || r.height < 44)).length,
+  );
+  expect(tooSmall).toBe(0);
   const row = page.locator("main").getByRole("listitem").getByRole("button", { name: "برندها", exact: true }).first();
   expect(await row.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(24, 24, 24)");
 });

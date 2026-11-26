@@ -40,6 +40,8 @@ export function CodeSection({
       setAuto(Math.max(0, Math.min(maxHeight, Math.ceil(data.h))));
     };
     window.addEventListener("message", onMessage);
+    // The frame may have reported before this listener existed (it loads during hydration): ask again.
+    ref.current?.contentWindow?.postMessage({ type: "hami-embed-measure" }, "*");
     return () => window.removeEventListener("message", onMessage);
   }, [fixed, maxHeight]);
 
@@ -58,6 +60,7 @@ export function CodeSection({
       onError={() => setFailed(true)}
       // Lazy frames load on scroll, so the "never answered" timer starts at load, not at mount.
       onLoad={() => {
+        if (fixed === null) ref.current?.contentWindow?.postMessage({ type: "hami-embed-measure" }, "*");
         if (fixed === null) window.setTimeout(() => !answered.current && setFailed(true), 10_000);
       }}
     />

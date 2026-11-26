@@ -862,7 +862,7 @@ every card of that product and on its product page. Deleting it warns "1 product
 - [ ] T095 [P] Document `SITE_MEDIA_DIR` and the requirement that it persists across deploys
   (like the catalog image uploads) in the host deployment notes read by
   `tools/deploy/preflight.mjs`. Add a preflight warning when the directory is not writable.
-- [ ] T096 Performance check against SC-007:
+- [x] T096 Performance check against SC-007:
   - Compare homepage LCP and CLS with the pre-feature baseline.
   - Confirm no `@puckeditor/core` chunk is requested on `/` (check the network panel or the
     build output's route chunk list).
@@ -871,7 +871,7 @@ every card of that product and on its product page. Deleting it warns "1 product
   1. §1 gates: `npm run typecheck`, `npm run test:unit`, `npm test`, Playwright, then
      `npm run build` and restart the dev server.
   2. §2–§9 manually in a real browser after the chunk check.
-- [ ] T098 Run `graphify update .`. List the changed files and the proposed commit groupings
+- [x] T098 Run `graphify update .`. List the changed files and the proposed commit groupings
   for the owner. Commit only on request, staging explicit paths.
 
 ---

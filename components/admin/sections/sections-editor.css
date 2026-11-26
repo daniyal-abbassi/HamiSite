@@ -1,8 +1,14 @@
 /*
- * Open gap (spec 049 T094): Puck's own header toggles, undo/redo, outline rows, chevrons and
- * zoom buttons are 24–40 px, under the 44 px rule. Raising them with min-size here broke
- * drag-and-drop reordering in the outline (dnd-kit's drop detection), so it is not applied.
+ * 44×44 minimum tap targets for Puck's own controls (spec 049 T094, project UI rule): its header
+ * toggles, undo/redo, outline rows and chevrons, and zoom buttons are 24–40 px with no option
+ * to change them, so they are raised here, scoped to the editor shell.
  */
+.sections-editor button,
+.sections-editor [role="button"],
+.sections-editor select {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
 
 /*
  * Puck's panels are light, but the admin shell is dark and its light text colour is
