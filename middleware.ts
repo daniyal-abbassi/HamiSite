@@ -27,7 +27,7 @@ export async function middleware(request: NextRequest) {
     const access = classifyAdminSession(session);
 
     if (access === "guest") return redirectGuest(request);
-    if (access !== "admin") return NextResponse.redirect(new URL("/", request.url));
+    if (access !== "admin") return NextResponse.redirect(adminRedirectUrl("/", request));
   }
 
   // 2. Apply CSP with cryptographic nonce and framing controls
@@ -35,8 +35,17 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
+function adminRedirectUrl(path: string, request: NextRequest) {
+  // Next may build request.url from the listener behind a local proxy.
+  const configured = process.env.APP_BASE_URL;
+  const origin = configured && new URL(configured).host === request.headers.get("host")
+    ? configured
+    : request.url;
+  return new URL(path, origin);
+}
+
 function redirectGuest(request: NextRequest) {
-  const login = new URL("/login", request.url);
+  const login = adminRedirectUrl("/login", request);
   login.searchParams.set("next", request.nextUrl.pathname);
   return NextResponse.redirect(login);
 }
