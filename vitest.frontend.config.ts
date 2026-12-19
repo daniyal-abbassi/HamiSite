@@ -48,6 +48,8 @@ export default defineConfig({
       "tests/unit/orders.test.ts",
       "tests/unit/productHistory.test.ts",
       "tests/unit/withAuth.test.ts",
+      // MCP integration cases under unit/ use real PostgreSQL fixtures and the guarded runner.
+      "tests/unit/mcp/**",
     ],
     // No `setupFiles` key. Do not add one. See the note above.
     fileParallelism: false,

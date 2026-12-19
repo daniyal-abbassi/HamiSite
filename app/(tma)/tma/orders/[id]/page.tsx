@@ -27,7 +27,7 @@ export default function TMAOrderDetailPage({
 }) {
   const { id } = use(params);
   const router = useRouter();
-  const { haptic } = useTelegram();
+  const { haptic, initData } = useTelegram();
 
   const [order, setOrder] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
@@ -35,7 +35,9 @@ export default function TMAOrderDetailPage({
 
   const fetchOrderDetail = async () => {
     try {
-      const res = await fetch(`/api/tma/orders/${id}`);
+      const res = await fetch(`/api/tma/orders/${id}`, {
+        headers: { "x-telegram-init-data": initData },
+      });
       const data = await res.json();
       if (data.ok) {
         setOrder(data.order);

@@ -44,7 +44,6 @@ const nextConfig = {
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-      { key: "X-Frame-Options", value: "DENY" },
       ...(isProd
         ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]
         : []),
@@ -65,6 +64,11 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: securityHeaders,
+      },
+      // Telegram embeds /tma; its CSP limits framing to Telegram and this origin.
+      {
+        source: "/:path((?!tma(?:/|$)).*)",
+        headers: [{ key: "X-Frame-Options", value: "DENY" }],
       },
       // Spec 049 code sections: only this sandboxed document may be framed, and only by the
       // shop itself (its own CSP also sets frame-ancestors 'self'). Later rules win per key.

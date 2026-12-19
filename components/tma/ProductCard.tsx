@@ -41,7 +41,7 @@ export function ProductCard({
   onManageVariants,
   onProductUpdated,
 }: ProductCardProps) {
-  const { haptic } = useTelegram();
+  const { haptic, initData } = useTelegram();
   const [isAvailable, setIsAvailable] = useState(product.available);
   const [isToggling, setIsToggling] = useState(false);
 
@@ -55,7 +55,7 @@ export function ProductCard({
     try {
       const res = await fetch(`/api/tma/products/${product.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-telegram-init-data": initData },
         body: JSON.stringify({ available: nextState }),
       });
       const data = await res.json();

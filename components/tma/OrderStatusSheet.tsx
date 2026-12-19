@@ -42,7 +42,7 @@ export function OrderStatusSheet({
   initialTrackingCode = "",
   onStatusUpdated,
 }: OrderStatusSheetProps) {
-  const { haptic } = useTelegram();
+  const { haptic, initData } = useTelegram();
   const [loadingStatus, setLoadingStatus] = useState<string | null>(null);
   const [trackingCode, setTrackingCode] = useState(initialTrackingCode || "");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -57,7 +57,7 @@ export function OrderStatusSheet({
     try {
       const res = await fetch(`/api/tma/orders/${orderId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-telegram-init-data": initData },
         body: JSON.stringify({
           status,
           trackingCode: status === "SHIPPING" ? trackingCode : undefined,

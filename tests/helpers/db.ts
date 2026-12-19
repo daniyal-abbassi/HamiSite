@@ -2,6 +2,10 @@ import { prisma } from "@/lib/prisma";
 
 export async function resetDb() {
   await prisma.$transaction([
+    prisma.mcpAuditEvent.deleteMany(),
+    prisma.mcpOperation.deleteMany(),
+    prisma.mcpRateBucket.deleteMany(),
+    prisma.mcpGrant.deleteMany(),
     // spec 049 — section manager tables (product_badges before products and badges)
     prisma.productBadge.deleteMany(),
     prisma.badge.deleteMany(),

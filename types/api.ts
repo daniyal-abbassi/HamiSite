@@ -4,6 +4,7 @@ export type ApiErrorCode =
   // 400
   | "BAD_REQUEST"
   | "VALIDATION_FAILED"
+  | "VALIDATION_ERROR"
   | "MALFORMED_JSON"
   | "INVALID_CURRENT_PASSWORD"
   // 401
@@ -26,7 +27,14 @@ export type ApiErrorCode =
   | "MANUAL_PAYMENT_DISABLED"
   | "NO_PAYMENT_REPORT"
   // 5xx
-  | "INTERNAL_ERROR";
+  | "INTERNAL_ERROR"
+  | "SERVICE_UNAVAILABLE"
+  | "RATE_LIMITED"
+  | "PAYLOAD_TOO_LARGE"
+  | "UNSUPPORTED_CONTENT"
+  | "OPERATION_IN_PROGRESS"
+  | "OPERATION_ID_REUSED"
+  | "RESULT_EXPIRED";
 
 export type ApiSuccess<T> = {
   success: true;

@@ -1,5 +1,4 @@
 import React from "react";
-import Script from "next/script";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { TelegramProvider } from "@/components/tma/TelegramProvider";
@@ -16,14 +15,9 @@ export default async function TMALayout({ children }: { children: React.ReactNod
 
   return (
     <>
-      <Script
-        src="https://telegram.org/js/telegram-web-app.js"
-        nonce={nonce}
-        strategy="afterInteractive"
-      />
       <div className="min-h-screen bg-ink text-stone-100 flex flex-col font-sans antialiased selection:bg-amber-500/20">
         <SkipLink />
-        <TelegramProvider>
+        <TelegramProvider nonce={nonce}>
           <main id="main" tabIndex={-1} className="flex-1 pb-24 overflow-x-hidden focus:outline-none">
             {children}
           </main>

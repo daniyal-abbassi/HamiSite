@@ -51,7 +51,7 @@ export function applyCsp(
 ): { nonce: string; csp: string; response: NextResponse } {
   const nonce = generateNonce();
   const isDev = process.env.NODE_ENV === "development";
-  const isTma = request.nextUrl.pathname.startsWith("/tma");
+  const isTma = request.nextUrl.pathname === "/tma" || request.nextUrl.pathname.startsWith("/tma/");
   const proto = request.headers.get("x-forwarded-proto") || request.nextUrl.protocol;
   const isHttps = proto === "https:" || proto === "https";
   const upgradeInsecure = !isDev && isHttps;

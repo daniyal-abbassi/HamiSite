@@ -264,6 +264,9 @@ async function seedCoupons(brands: Record<string, { id: number }>) {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === "production" || process.env.HAMI_ALLOW_DESTRUCTIVE_SEED !== "1") {
+    throw new Error("Seed refused: this legacy import can destroy carts, pricing tiers and history. Production seeding is disabled. On a disposable local database only, set HAMI_ALLOW_DESTRUCTIVE_SEED=1 after reviewing docs/database-operations.md.");
+  }
   console.log("Seeding users...");
   const { admin, wholesale, retail } = await seedUsers();
 

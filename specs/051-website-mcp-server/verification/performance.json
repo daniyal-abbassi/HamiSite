@@ -1,0 +1,14 @@
+{
+  "customers": 10000,
+  "connections": 5,
+  "processes": 1,
+  "node": "v26.15.1",
+  "cpu": "Intel(R) Core(TM) i5-3380M CPU @ 2.90GHz",
+  "logicalCpus": 4,
+  "memoryGiB": 8,
+  "reads": 25,
+  "writes": 30,
+  "readP95Ms": 157.01249099999995,
+  "writeP95Ms": 100.76749199999995,
+  "customerPageSize": 25
+}

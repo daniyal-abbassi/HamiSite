@@ -164,6 +164,31 @@ async function runPreflight() {
     remedy: isAppUrlValid ? undefined : "Set APP_BASE_URL=https://your-domain.com in .env or environment.",
   });
 
+  const mcpEnabled = mergedEnv.MCP_ENABLED;
+  let mcpConfigValid = mcpEnabled === undefined || ["true", "false"].includes(mcpEnabled);
+  if (mcpEnabled === "true") {
+    try {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(mergedEnv.MCP_SITE_ID || "")) throw new Error();
+      if (!mergedEnv.MCP_SITE_NAME?.trim() || mergedEnv.MCP_SITE_NAME.trim().length > 80) throw new Error();
+      if (!["development", "test", "staging", "production"].includes(mergedEnv.MCP_ENVIRONMENT)) throw new Error();
+      const origins = [mergedEnv.APP_BASE_URL, ...(mergedEnv.MCP_ALLOWED_ORIGINS || "").split(",").filter(Boolean)];
+      for (const value of origins) {
+        const u = new URL(value.trim());
+        const localHttp = u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+        if (u.username || u.password || u.search || u.hash || u.hostname.includes("*") || u.pathname !== "/") throw new Error();
+        if (u.protocol !== "https:" && !localHttp) throw new Error();
+        if (mergedEnv.MCP_ENVIRONMENT === "production" && u.protocol !== "https:") throw new Error();
+      }
+    } catch { mcpConfigValid = false; }
+  }
+  recordCheck({
+    name: "MCP Configuration", category: "environment", durationMs: 0,
+    description: "Validate opt-in MCP identity and exact trusted origins",
+    passed: mcpConfigValid,
+    message: mcpConfigValid ? (mcpEnabled === "true" ? "MCP configuration valid" : "MCP disabled") : "MCP configuration invalid",
+    remedy: mcpConfigValid ? undefined : "Set a stable site UUID/name/environment and exact HTTPS origins; do not use wildcard origins.",
+  });
+
   // 3. Database Reachability & Schema Safety Check
   const dbProbeStart = Date.now();
   let isDbConnected = false;
@@ -212,7 +237,7 @@ async function runPreflight() {
     const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
     const resetScript = pkg.scripts?.["db:reset"] || "";
     // Check that db:reset is explicitly disabled/blocked
-    isDestructiveBlocked = resetScript.includes("disabled") || resetScript.includes("exit 1");
+    isDestructiveBlocked = resetScript === "node tools/database/refuse-reset.mjs" || resetScript.includes("disabled") || resetScript.includes("exit 1");
   }
 
   recordCheck({

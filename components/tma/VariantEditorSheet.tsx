@@ -21,7 +21,7 @@ export function VariantEditorSheet({
   product,
   onVariantUpdated,
 }: VariantEditorSheetProps) {
-  const { haptic } = useTelegram();
+  const { haptic, initData } = useTelegram();
 
   // Selected variant state for detailed editing
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
@@ -51,7 +51,7 @@ export function VariantEditorSheet({
     try {
       const res = await fetch(`/api/tma/products/${product.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-telegram-init-data": initData },
         body: JSON.stringify({
           variantId: v.id,
           stock: nextStock,
@@ -87,7 +87,7 @@ export function VariantEditorSheet({
     try {
       const res = await fetch(`/api/tma/products/${product.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-telegram-init-data": initData },
         body: JSON.stringify({
           variantId: v.id,
           price: numPrice,

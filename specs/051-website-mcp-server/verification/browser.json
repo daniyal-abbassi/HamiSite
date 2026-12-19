@@ -1,0 +1,12 @@
+{
+  "versionId": 180,
+  "restoredDraftRev": 2,
+  "liveContentRetained": true,
+  "customerAdminApiRoundTrip": true,
+  "clientChunkFailures": [],
+  "widths": [
+    360,
+    390,
+    1280
+  ]
+}

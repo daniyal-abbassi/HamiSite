@@ -149,3 +149,16 @@
 - Increment 3: Automated Telegram Bot Order Push Alerts.
 - Increment 4: Native Theme Sync & Haptic Polish.
 
+## Phase 8: Convergence
+
+- [X] T036 Restore reliable SDK startup in `components/tma/TelegramProvider.tsx` and `app/(tma)/layout.tsx`, with bounded loading and a Persian retry view for missing SDK/context or failed authentication, without mounting management pages before authorization per US1/AC1, FR-003 and edge case: SDK unavailable (partial).
+- [X] T037 Forward verified Telegram initData on every dashboard, order and product request, including mutations and the development mock, per FR-002, FR-003, FR-005 through FR-011 (partial).
+- [X] T038 Remove conflicting legacy framing denial only for `/tma` routes while retaining Telegram-only CSP framing and protection elsewhere per FR-001 and plan: Telegram container (contradicts).
+- [X] T039 Add browser regression coverage and mobile/desktop captures for delayed/failed SDK startup, rejected authentication, credential forwarding and management navigation; run relevant tests, typecheck and an isolated production build per US1/AC1 and Constitution: Definition of Done (missing).
+
+Validation and the unrelated full-typecheck failure are recorded in [verification/README.md](verification/README.md).
+
+## Phase 9: Convergence
+
+- [ ] T040 Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_IDS` on the actual Mini App deployment, restart that runtime, and verify an authorized Telegram launch against real data per US1/AC1 and spec: Assumptions (missing). Neither variable is configured in this checkout's environment files or running dev process; the bot/deployment URL and private runtime configuration are needed from the owner.
+

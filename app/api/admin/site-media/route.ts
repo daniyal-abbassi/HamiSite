@@ -1,14 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { Role } from "@prisma/client";
 import { withAuth } from "@/lib/auth";
 import { ApiError, ok } from "@/lib/http";
-import { extensionFor, videoExtensionFor } from "@/lib/media/sniff";
-import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, SITE_MEDIA_DIR } from "@/lib/media/site-media";
-
-const IMAGE_FORMATS = "JPG، PNG، WebP یا AVIF";
-const VIDEO_FORMATS = "MP4 یا WebM";
+import { inspectSiteMedia, persistSiteMedia, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES } from "@/lib/media/site-media";
 
 function dimension(raw: FormDataEntryValue | null): number {
   const n = Number(raw);
@@ -36,13 +29,7 @@ export const POST = withAuth(
       throw new ApiError(413, isVideo ? "حداکثر حجم ویدیو ۲۰ مگابایت است." : "حداکثر حجم تصویر ۸ مگابایت است.");
     }
     const bytes = Buffer.from(await file.arrayBuffer());
-    const extension = isVideo ? videoExtensionFor(file.type, bytes) : extensionFor(file.type, bytes);
-    if (!extension) throw new ApiError(400, `فرمت فایل باید ${isVideo ? VIDEO_FORMATS : IMAGE_FORMATS} باشد.`);
-
-    const filename = `${randomUUID()}${extension}`;
-    await mkdir(SITE_MEDIA_DIR, { recursive: true });
-    await writeFile(path.join(SITE_MEDIA_DIR, filename), bytes, { flag: "wx" });
-    return ok({ url: `/api/site-media/${filename}`, kind: isVideo ? "video" : "image", width, height, bytes: bytes.length });
+    return ok(await persistSiteMedia(bytes, inspectSiteMedia(bytes, file.type, purpose, width, height)));
   },
   { roles: [Role.ADMIN] },
 );

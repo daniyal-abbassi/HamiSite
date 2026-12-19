@@ -1,6 +1,6 @@
 # Mixin → HAMI E-Commerce Platform
 
-Next.js 14 (App Router) + Prisma/PostgreSQL — a B2C retail storefront that also
+Next.js 15 (App Router) + Prisma/PostgreSQL — a B2C retail storefront that also
 serves B2B wholesale/agent partners (mobile phone distribution). The REST API
 is complete and test-pinned; **the storefront frontend is being built in this
 same app** (same-origin, Persian/RTL). See
@@ -37,27 +37,32 @@ uses an httpOnly session cookie. The frontend must be served **same-origin**
 
 ## Setup
 
+For agent access to homepage content, media and customer status, see the
+[Website MCP setup and usage README](tools/mcp/README.md).
+
 ```bash
 npm install
 cp .env.example .env        # fill in DATABASE_URL at minimum
-cp .env.example .env.test   # point DATABASE_URL at a *different* schema, e.g. ?schema=test
 npm run db:push             # applies prisma/schema.prisma (no migration baseline — see below)
-npm run db:seed
 npm run dev
 ```
 
-`.env` and `.env.test` must point at different schemas/databases — the test
-suite resets its schema on every run (`db:test:reset`), and pointing both at
-the same one means test runs silently wipe your dev data.
+For integration tests, run `npm run test:setup` against local PostgreSQL. It creates
+a separate `hami_site_api_test` database and an ignored `.env.test` without resetting
+development data. Test commands reject a shared development database even if the
+schema differs. Existing `.env.test` files are preserved and validated.
 
 ## Database
 
 - **No Prisma migration baseline.** `prisma/migrations/` only has a
   session-table migration; schema changes are applied via `npm run db:push`,
   not `prisma migrate`. `npm run db:reset` is deliberately disabled for this
-  reason (would drop everything and only recreate that one table) — use
-  `npm run db:fresh` instead.
+  reason (would drop everything and only recreate that one table). Reset and
+  migrate-dev aliases are blocked; use reviewed `db:push` without destructive flags.
+  See [database operations](docs/database-operations.md) for backup, schema review and rollback.
 - **`npm run db:seed`** populates two independent things every run:
+  It is blocked in production and requires `HAMI_ALLOW_DESTRUCTIVE_SEED=1`
+  on a disposable local database. It is not part of setup or deployment.
   1. A small set of synthetic demo accounts/brands/categories/coupons
      (upserted, safe to re-run) — see the console banner it prints for demo
      login credentials.
@@ -85,17 +90,19 @@ the same one means test runs silently wipe your dev data.
 ## Testing
 
 ```bash
+npm run test:setup # provision a separate local test database without resetting development
 npm test          # runs once
 npm run test:watch
+npm run test:tooling # database-command and test-target safeguards
 ```
 
-Tests run against `.env.test`'s database/schema via `dotenv-cli`, resetting
-that schema first (`db:test:reset`) — never against your dev database.
+Tests run against the validated `.env.test` database. API fixtures clear test tables
+before each test. `db:test:reset` is a separate explicit schema reset, protected by
+the same target validation. Missing/unsafe test configuration fails before either
+Prisma or Vitest is started.
 
-**Gotcha:** there's commonly a global `dotenv` CLI (Python) that shadows this
-project's `dotenv-cli` npm package if you invoke `dotenv` directly from a
-shell. Always go through `npm test` / `npm run <script>` rather than calling
-`dotenv -e ...` yourself.
+The test commands use the project's Node runner directly, so a globally installed
+`dotenv` CLI cannot shadow the environment loader.
 
 ## Typecheck
 

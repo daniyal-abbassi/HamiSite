@@ -2,7 +2,9 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { useRouter, usePathname } from "next/navigation";
+import Script from "next/script";
 import { AccessDenied } from "./AccessDenied";
+import { Button } from "@/components/ui/button";
 import { type TelegramUser } from "@/lib/telegram-auth";
 
 export interface TMAHapticFeedback {
@@ -39,7 +41,7 @@ export function useTelegram(): TMAContextValue {
   return context;
 }
 
-export function TelegramProvider({ children }: { children: React.ReactNode }) {
+export function TelegramProvider({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -51,11 +53,19 @@ export function TelegramProvider({ children }: { children: React.ReactNode }) {
   const [initData, setInitData] = useState<string>("");
   const [themeParams, setThemeParams] = useState<Record<string, string>>({});
   const [isDevMode, setIsDevMode] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  // Initialize Telegram WebApp SDK
+  // Bound both SDK loading and authentication so a stalled connection stays recoverable.
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (!isLoading) return;
+    const timer = window.setTimeout(() => {
+      setErrorMessage("اتصال به تلگرام طول کشید. اتصال اینترنت را بررسی و دوباره تلاش کنید.");
+      setIsLoading(false);
+    }, 15000);
+    return () => window.clearTimeout(timer);
+  }, [isLoading]);
 
+  const initializeTelegram = () => {
     const tg = (window as any).Telegram?.WebApp;
     if (tg) {
       setWebApp(tg);
@@ -83,16 +93,15 @@ export function TelegramProvider({ children }: { children: React.ReactNode }) {
       if (rawInitData) {
         verifyWithServer(rawInitData);
       } else {
-        // Not launched with initData or opened directly
+        setErrorMessage("برای ورود، مینی‌اپ را از داخل تلگرام باز کنید.");
         setIsLoading(false);
         setIsDevMode(process.env.NODE_ENV === "development");
       }
     } else {
-      // Running outside Telegram WebApp (e.g. desktop web browser testing)
+      setErrorMessage("ارتباط با تلگرام برقرار نشد. دوباره تلاش کنید.");
       setIsLoading(false);
-      setIsDevMode(process.env.NODE_ENV === "development");
     }
-  }, []);
+  };
 
   // BackButton automatic handling: show on subpages, hide on root TMA dashboard
   useEffect(() => {
@@ -122,6 +131,7 @@ export function TelegramProvider({ children }: { children: React.ReactNode }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ initData: data }),
+        signal: AbortSignal.timeout(15000),
       });
 
       const json = await res.json();
@@ -134,11 +144,13 @@ export function TelegramProvider({ children }: { children: React.ReactNode }) {
         setIsAuthenticated(true);
         setIsAuthorizedAdmin(false);
       } else {
+        setErrorMessage("ورود تلگرام تأیید نشد. مینی‌اپ را دوباره از داخل تلگرام باز کنید.");
         setIsAuthenticated(false);
         setIsAuthorizedAdmin(false);
       }
     } catch (err) {
       console.error("TMA auth verification failed:", err);
+      setErrorMessage("ارتباط با سرور برقرار نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.");
       setIsAuthenticated(false);
       setIsAuthorizedAdmin(false);
     } finally {
@@ -157,6 +169,7 @@ export function TelegramProvider({ children }: { children: React.ReactNode }) {
       });
       const json = await res.json();
       if (json.ok) {
+        setInitData("dev_mock_admin");
         setUser(json.user);
         setIsAuthenticated(true);
         setIsAuthorizedAdmin(true);
@@ -269,6 +282,16 @@ export function TelegramProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <TelegramContext.Provider value={contextValue}>
+      <Script
+        src="https://telegram.org/js/telegram-web-app.js"
+        nonce={nonce}
+        strategy="afterInteractive"
+        onReady={initializeTelegram}
+        onError={() => {
+          setErrorMessage("دریافت برنامه تلگرام ناموفق بود. اتصال اینترنت را بررسی و دوباره تلاش کنید.");
+          setIsLoading(false);
+        }}
+      />
       {isLoading ? (
         <div className="flex flex-col items-center justify-center min-h-[80vh] text-stone-300">
           <div className="w-8 h-8 border-2 border-amber-400 border-t-transparent rounded-full animate-spin mb-4" />
@@ -291,6 +314,12 @@ export function TelegramProvider({ children }: { children: React.ReactNode }) {
               ورود آزمایشی مدیر (Dev Mock)
             </button>
           </div>
+        </div>
+      ) : !isAuthenticated ? (
+        <div role="alert" className="min-h-screen p-6 flex flex-col items-center justify-center text-center gap-4">
+          <h1 className="text-xl font-bold text-stone-100">ورود به پنل مدیریت</h1>
+          <p className="text-sm text-stone-300 leading-relaxed max-w-sm">{errorMessage}</p>
+          <Button type="button" onClick={() => window.location.reload()}>تلاش دوباره</Button>
         </div>
       ) : (
         children

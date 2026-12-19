@@ -3,10 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/http";
 import { revalidateHomepage } from "@/lib/revalidate-homepage";
 import { DEFAULT_HOME_LAYOUT } from "./defaults";
-import { layoutSchema, type Layout } from "./schema";
+import { layoutSchema, NEVER_ADDABLE, type Layout } from "./schema";
 import { summarize } from "./summary";
 import { validateLayout, type Lookup } from "./validate";
 import { log } from "@/lib/logger";
+import { stat } from "node:fs/promises";
+import path from "node:path";
+import { siteMediaPath } from "@/lib/media/site-media";
 
 /**
  * Persistence for managed page layouts (spec 049, data-model §1/§3). Every write is one
@@ -72,10 +75,10 @@ export async function getDraftState(key: LayoutKey): Promise<DraftState> {
 }
 
 /** Existence lookups for validation rule 7 and the font limit. */
-export async function loadLookup(): Promise<Lookup> {
+export async function loadLookup(client: Prisma.TransactionClient = prisma): Promise<Lookup> {
   const [badges, fonts] = await Promise.all([
-    prisma.badge.findMany({ select: { id: true, font: true } }),
-    prisma.siteFont.findMany({ select: { id: true } }),
+    client.badge.findMany({ select: { id: true, font: true } }),
+    client.siteFont.findMany({ select: { id: true } }),
   ]);
   return {
     badgeIds: new Set(badges.map((b) => b.id)),
@@ -138,9 +141,13 @@ export async function saveDraft(key: LayoutKey, expectedRev: number, input: unkn
   const data = parsed.data;
   const warnings = assertValid(data, "save", await loadLookup());
 
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction((tx) => saveDraftInTransaction(tx, key, expectedRev, data, userId, warnings));
+}
+
+export async function saveDraftInTransaction(tx: Tx, key: LayoutKey, expectedRev: number, data: Layout, userId: number, warnings: ReturnType<typeof validateLayout>["warnings"] = [], protectAgentContent = false) {
     const row = await lockForWrite(tx, key, expectedRev, userId);
     const previous = parseStored(row.draft, "draft") ?? defaultFor(key);
+    if (protectAgentContent) assertAgentChanges(previous, data);
     const nextIds = new Set(data.content.map((s) => s.props.id));
     const removed = previous.content.map((s, formerIndex) => ({ s, formerIndex })).filter(({ s }) => !nextIds.has(s.props.id));
     if (removed.length) {
@@ -159,15 +166,23 @@ export async function saveDraft(key: LayoutKey, expectedRev: number, input: unkn
       data: { draft: json(data), draftRev: { increment: 1 }, updatedById: userId },
     });
     return { draftRev: updated.draftRev, warnings, deletedSectionIds: removed.map(({ s }) => s.props.id) };
-  });
 }
 
 export async function publish(key: LayoutKey, expectedRev: number, userId: number, opts: { note?: string; confirmEmpty?: boolean }) {
   const lookup = await loadLookup();
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction((tx) => publishInTransaction(tx, key, expectedRev, userId, opts, lookup));
+  revalidateHomepage();
+  return result;
+}
+
+export async function publishInTransaction(tx: Tx, key: LayoutKey, expectedRev: number, userId: number, opts: { note?: string; confirmEmpty?: boolean }, lookup: Lookup, forAgent = false) {
     const row = await lockForWrite(tx, key, expectedRev, userId);
     const data = parseStored(row.draft, "draft");
     if (!data) throw new ApiError(400, "پیش‌نویس معتبر نیست.");
+    if (forAgent) {
+      const issues = await agentMediaIssues(data);
+      if (issues.length) throw new ApiError(400, "رسانهٔ صفحه در دسترس نیست.", { issues });
+    }
     assertValid(data, "publish", lookup, opts.confirmEmpty);
     const prev = row.publishedVersionId
       ? await tx.siteLayoutVersion.findUnique({ where: { id: row.publishedVersionId }, select: { data: true } })
@@ -178,9 +193,6 @@ export async function publish(key: LayoutKey, expectedRev: number, userId: numbe
     });
     await tx.siteLayout.update({ where: { key }, data: { publishedVersionId: version.id } });
     return { versionId: version.id, summary };
-  });
-  revalidateHomepage();
-  return result;
 }
 
 export async function discardDraft(key: LayoutKey, expectedRev: number, userId: number) {
@@ -267,4 +279,77 @@ export async function rewriteDrafts(tx: Tx, fn: (data: Layout) => Layout, userId
     if (JSON.stringify(next) === JSON.stringify(data)) continue;
     await tx.siteLayout.update({ where: { key: row.key }, data: { draft: json(next), draftRev: { increment: 1 }, updatedById: userId } });
   }
+}
+
+export async function getLayoutSnapshot(key: LayoutKey, view: "draft" | "published") {
+  return prisma.$transaction(async (tx) => {
+    const row = await tx.siteLayout.findUnique({ where: { key } });
+    const version = view === "published" && row?.publishedVersionId
+      ? await tx.siteLayoutVersion.findUnique({ where: { id: row.publishedVersionId } }) : null;
+    const fallback = !row || (view === "published" && !row.publishedVersionId);
+    const data = fallback ? defaultFor(key) : parseStored(view === "draft" ? row!.draft : version?.data, "mcp snapshot");
+    if (!data) throw new ApiError(503, "محتوای ذخیره‌شده قابل خواندن نیست.");
+    return { data, fallback, draftRev: row?.draftRev ?? 0, publishedVersionId: row?.publishedVersionId ?? null };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 10000 });
+}
+
+function assertAgentChanges(previous: Layout, next: Layout) {
+  const code = (data: Layout) => JSON.stringify(data.content.filter((section) => section.type === "Code").sort((a, b) => a.props.id.localeCompare(b.props.id)));
+  const addedProtected = next.content.some((section) => NEVER_ADDABLE.has(section.type) && !previous.content.some((old) => old.type === section.type && old.props.id === section.props.id));
+  if (code(previous) !== code(next) || addedProtected) throw ApiError.coded(403, "UNSUPPORTED_CONTENT", "این بخش از طریق دستیار قابل تغییر نیست.");
+}
+
+async function agentMediaIssues(data: Layout) {
+  const issues: Array<{ path: string; message: string }> = [];
+  const check = async (url: string, field: string) => {
+    let filename: string | null = null;
+    try {
+      const decoded = decodeURIComponent(url);
+      if (!decoded.split("/").includes("..")) {
+        if (decoded.startsWith("/api/site-media/")) {
+          const name = decoded.slice("/api/site-media/".length);
+          if (/^[0-9a-f-]+\.(jpg|png|webp|avif|mp4|webm)$/.test(name)) filename = siteMediaPath(name);
+        } else if (decoded.startsWith("/images/") || decoded.startsWith("/videos/")) filename = path.join(process.cwd(), "public", decoded);
+      }
+      if (filename && (await stat(filename)).isFile()) return;
+    } catch { /* Missing or unreadable media is a field issue, not valid content. */ }
+    issues.push({ path: field, message: "این رسانه در دسترس نیست؛ فایل معتبر بارگذاری یا انتخاب کنید." });
+  };
+  const visit = async (value: unknown, field: string): Promise<void> => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) { await Promise.all(value.map((item, index) => visit(item, `${field}.${index}`))); return; }
+    const object = value as Record<string, unknown>;
+    if ((object.kind === "image" || object.kind === "video") && typeof object.url === "string") {
+      await check(object.url, `${field}.url`);
+      if (typeof object.poster === "string") await check(object.poster, `${field}.poster`);
+    }
+    await Promise.all(Object.entries(object).map(([key, item]) => visit(item, field ? `${field}.${key}` : key)));
+  };
+  await visit(data, "");
+  return issues;
+}
+
+export async function validateAgentDraft(tx: Tx, key: LayoutKey, expectedRev: number, input: unknown, userId: number, mode: "save" | "publish") {
+  const row = await tx.siteLayout.findUnique({ where: { key } });
+  if ((row?.draftRev ?? 0) !== expectedRev) throw conflict(row?.draftRev ?? 0, row?.updatedAt ?? null, row?.updatedById ?? null);
+  const parsed = layoutSchema.safeParse(input);
+  if (!parsed.success) throw new ApiError(400, "دادهٔ صفحه معتبر نیست.");
+  assertAgentChanges((row && parseStored(row.draft, "draft")) ?? defaultFor(key), parsed.data);
+  const validation = validateLayout(parsed.data, mode, await loadLookup(tx));
+  validation.issues.push(...await agentMediaIssues(parsed.data));
+  return { data: parsed.data, ...validation };
+}
+
+export async function restoreVersionToDraft(tx: Tx, key: LayoutKey, versionId: number, expectedRev: number, userId: number) {
+  await lockForWrite(tx, key, expectedRev, userId);
+  const restorable = await tx.siteLayoutVersion.findMany({ where: { layoutKey: key }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: RESTORABLE_VERSIONS, select: { id: true } });
+  if (!restorable.some((version) => version.id === versionId)) throw new ApiError(404, "این نسخه قابل بازگردانی نیست.");
+  const source = await tx.siteLayoutVersion.findUniqueOrThrow({ where: { id: versionId } });
+  const data = parseStored(source.data, "version");
+  if (!data) throw new ApiError(400, "دادهٔ نسخه معتبر نیست.");
+  const mediaIssues = await agentMediaIssues(data);
+  if (mediaIssues.length) throw new ApiError(400, "رسانهٔ نسخه در دسترس نیست.", { issues: mediaIssues });
+  const warnings = assertValid(data, "save", await loadLookup(tx));
+  const result = await saveDraftInTransaction(tx, key, expectedRev, data, userId, warnings, true);
+  return { draftRev: result.draftRev, restoredFromId: versionId };
 }

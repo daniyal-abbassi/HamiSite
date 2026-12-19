@@ -1,0 +1,10 @@
+{
+  "client": "Codex 0.179.0 app-server",
+  "transport": "http",
+  "versionId": 125,
+  "draftRev": 2,
+  "publicationId": "b4c96b7a-4f22-47b5-b946-27ba95b15460",
+  "mediaUrl": "/api/site-media/c56f157b-c7cd-405e-8257-9b267a7fae29.png",
+  "narrowedWriteDenied": true,
+  "liveRevocationDenied": true
+}

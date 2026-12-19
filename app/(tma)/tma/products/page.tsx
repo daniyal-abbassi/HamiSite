@@ -13,7 +13,7 @@ export default function TMAProductsPage() {
   const searchParams = useSearchParams();
   const initialStockFilter = searchParams.get("stock") || "all";
 
-  const { haptic } = useTelegram();
+  const { haptic, initData } = useTelegram();
 
   const [products, setProducts] = useState<TMAProductItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,7 +31,9 @@ export default function TMAProductsPage() {
       if (stockFilter === "low") params.set("stock", "low");
       if (searchQuery.trim()) params.set("q", searchQuery.trim());
 
-      const res = await fetch(`/api/tma/products?${params.toString()}`);
+      const res = await fetch(`/api/tma/products?${params.toString()}`, {
+        headers: { "x-telegram-init-data": initData },
+      });
       const data = await res.json();
       if (data.ok) {
         setProducts(data.products || []);
@@ -41,7 +43,7 @@ export default function TMAProductsPage() {
     } finally {
       setLoading(false);
     }
-  }, [stockFilter, searchQuery]);
+  }, [stockFilter, searchQuery, initData]);
 
   useEffect(() => {
     fetchProducts();

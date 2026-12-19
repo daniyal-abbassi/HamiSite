@@ -162,6 +162,8 @@ model User {
   productHistory  ProductHistory[] @relation("HistoryActor")
   revertedHistory ProductHistory[] @relation("HistoryReverter")
   reviewedPartnerApplications PartnerApplication[] @relation("PartnerReviewer")
+  mcpGrants McpGrant[]
+  mcpAuditEvents McpAuditEvent[]
 
   @@index([role])
   @@index([city])
@@ -1000,4 +1002,95 @@ model SiteFont {
   createdAt         DateTime @default(now())
 
   @@map("site_fonts")
+}
+
+
+enum McpOperationState {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum McpAuditOutcome {
+  STARTED
+  SUCCEEDED
+  REJECTED
+  REPLAYED
+  RECOVERED
+}
+
+model McpGrant {
+  id String @id @default(uuid()) @db.Uuid
+  siteId String @db.Uuid
+  label String @db.VarChar(80)
+  tokenDigest String @unique @db.Char(64)
+  authorizedById Int
+  authorizedBy User @relation(fields: [authorizedById], references: [id], onDelete: Restrict)
+  scopes String[]
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  updatedAt DateTime @updatedAt
+  operations McpOperation[]
+  auditEvents McpAuditEvent[]
+
+  @@index([authorizedById, createdAt])
+  @@index([siteId, expiresAt])
+  @@map("mcp_grants")
+}
+
+model McpOperation {
+  id String @id @default(uuid()) @db.Uuid
+  grantId String @db.Uuid
+  grant McpGrant @relation(fields: [grantId], references: [id], onDelete: Restrict)
+  operationId String @db.Uuid
+  tool String
+  inputDigest String @db.Char(64)
+  target String?
+  state McpOperationState
+  result Json?
+  errorCode String?
+  createdAt DateTime @default(now())
+  completedAt DateTime?
+  resultExpiresAt DateTime?
+  retainUntil DateTime
+  mediaDigest String? @db.Char(64)
+  mediaBytes Int?
+  uploadIntent Json?
+
+  @@unique([grantId, operationId])
+  @@index([state, createdAt])
+  @@index([resultExpiresAt])
+  @@index([retainUntil])
+  @@map("mcp_operations")
+}
+
+model McpAuditEvent {
+  id String @id @default(uuid()) @db.Uuid
+  actorUserId Int?
+  actorUser User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorIdSnapshot Int?
+  grantId String? @db.Uuid
+  grant McpGrant? @relation(fields: [grantId], references: [id], onDelete: Restrict)
+  operationId String? @db.Uuid
+  tool String
+  target String?
+  outcome McpAuditOutcome
+  errorCode String?
+  createdAt DateTime @default(now())
+
+  @@index([grantId, createdAt])
+  @@index([actorIdSnapshot, createdAt])
+  @@index([operationId, createdAt])
+  @@map("mcp_audit_events")
+}
+
+model McpRateBucket {
+  key String @id
+  count BigInt @default(0)
+  windowStartedAt DateTime
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("mcp_rate_buckets")
 }

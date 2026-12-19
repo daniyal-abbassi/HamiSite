@@ -12,7 +12,7 @@ import { type DashboardMetricsResult } from "@/lib/tma-service";
 
 export default function TMADashboardPage() {
   const router = useRouter();
-  const { haptic } = useTelegram();
+  const { haptic, initData } = useTelegram();
 
   const [loading, setLoading] = useState(true);
   const [metrics, setMetrics] = useState<DashboardMetricsResult>({
@@ -26,7 +26,9 @@ export default function TMADashboardPage() {
 
   const fetchDashboard = async () => {
     try {
-      const res = await fetch("/api/tma/dashboard");
+      const res = await fetch("/api/tma/dashboard", {
+        headers: { "x-telegram-init-data": initData },
+      });
       const data = await res.json();
       if (data.ok) {
         setMetrics(data.metrics);

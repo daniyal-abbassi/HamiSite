@@ -23,7 +23,7 @@ export default function TMAOrdersPage() {
   const searchParams = useSearchParams();
   const initialStatus = searchParams.get("status") || "ALL";
 
-  const { haptic } = useTelegram();
+  const { haptic, initData } = useTelegram();
 
   const [orders, setOrders] = useState<TMAOrderListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +37,9 @@ export default function TMAOrdersPage() {
       if (selectedStatus !== "ALL") params.set("status", selectedStatus);
       if (searchQuery.trim()) params.set("q", searchQuery.trim());
 
-      const res = await fetch(`/api/tma/orders?${params.toString()}`);
+      const res = await fetch(`/api/tma/orders?${params.toString()}`, {
+        headers: { "x-telegram-init-data": initData },
+      });
       const data = await res.json();
       if (data.ok) {
         setOrders(data.orders || []);
@@ -47,7 +49,7 @@ export default function TMAOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedStatus, searchQuery]);
+  }, [selectedStatus, searchQuery, initData]);
 
   useEffect(() => {
     fetchOrders();

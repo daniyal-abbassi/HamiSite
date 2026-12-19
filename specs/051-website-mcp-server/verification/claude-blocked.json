@@ -1,0 +1,6 @@
+{
+  "client": "Claude Code 2.1.333",
+  "transport": "http",
+  "status": "blocked",
+  "reason": "The signed-in Claude account reports that it is on hold. The process exited before inference or tool execution. Stdio workflow not retried under the unchanged account restriction."
+}
